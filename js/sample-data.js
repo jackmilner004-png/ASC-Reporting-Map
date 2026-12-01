@@ -21,11 +21,13 @@ window.ASC_DATA.collections = [
 ];
 
 /* Chute status from sorter control (sample). open = green, full = amber (nearly full, sorter
-   holding items), closed = red. Chutes not listed are open. */
+   holding items), closed = red. fill = how full the chute tray is (%). Chutes not listed are
+   open with the fill level in chuteFill. */
 window.ASC_DATA.chutes = [
   { chute: 6, status: "closed", since: "2026-11-25T11:40:00", reason: "Bench 6A closed, short staffed" },
   { chute: 11, status: "closed", since: "2026-11-25T12:15:00", reason: "Jam cleared, awaiting engineer sign off" },
   { chute: 22, status: "closed", since: "2026-11-25T10:55:00", reason: "Bench 22A closed, 22B on break" },
-  { chute: 9, status: "full", since: "2026-11-25T13:02:00", reason: "Tray at 90%, items recirculating" },
-  { chute: 17, status: "full", since: "2026-11-25T13:08:00", reason: "Tray at 85%" }
+  { chute: 9, status: "full", since: "2026-11-25T13:02:00", reason: "Tray at 92%, items recirculating", fill: 92 },
+  { chute: 17, status: "full", since: "2026-11-25T13:08:00", reason: "Tray at 87%", fill: 87 }
 ];
+window.ASC_DATA.chuteFill = { 1: 34, 2: 58, 3: 22, 4: 46, 5: 71, 7: 38, 8: 63, 10: 27, 12: 52, 13: 44, 14: 18, 15: 66, 16: 31, 18: 49, 19: 76, 20: 24, 21: 57, 23: 40, 24: 29 };

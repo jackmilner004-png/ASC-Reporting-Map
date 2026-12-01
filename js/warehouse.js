@@ -418,7 +418,9 @@ const RAG_POLE = 3.1, CHUTE_LAMPS = [];
 const CHUTE_DATA = {};
 for (let n = 1; n <= C.conveyor.chutes; n++) {
   const s = (DATA.chutes || []).find(c => +c.chute === n) || { chute: n, status: "open" };
-  CHUTE_DATA[n] = { ...s, status: RAG[s.status] ? s.status : "open", benches: DATA.benchOutput.filter(b => +b.chute === n) };
+  const st = RAG[s.status] ? s.status : "open";
+  const fill = st === "closed" ? 100 : Math.max(0, Math.min(100, +(s.fill ?? (DATA.chuteFill || {})[n] ?? 0)));
+  CHUTE_DATA[n] = { ...s, status: st, fill, benches: DATA.benchOutput.filter(b => +b.chute === n) };
 }
 
 /* =========================================================================
@@ -975,11 +977,31 @@ function moveNavInd() {
   ind.style.transform = `translateY(${b.offsetTop}px)`; ind.style.height = b.offsetHeight + "px";
   ind.style.setProperty("--c", "var(--main-hi)");
 }
-function chuteStripHTML() {
-  const list = Object.values(CHUTE_DATA);
-  const n = st => list.filter(c => c.status === st).length;
-  return `<div><h3>Chute status</h3><div class="rag-grid" role="list">${list.map(c => `<button role="listitem" style="--rag:${RAG[c.status].c}" class="${c.status}" data-n="${c.chute}" title="Chute ${c.chute}: ${RAG[c.status].label}${c.reason ? " · " + esc(c.reason) : ""}"><i></i>${c.chute}</button>`).join("")}</div>
-    <div class="rag-key">${["open", "full", "closed"].map(st => `<span style="--rag:${RAG[st].c}"><i></i>${RAG[st].label} <b>${n(st)}</b></span>`).join("")}</div></div>`;
+/* Chute fill-level grid (Jack, 1 Dec): one tile per chute, filling from the bottom with how
+   full its tray is; colour is the RAG status. Lives in its own card under the section panel. */
+function renderChutes() {
+  const el = document.getElementById("chutes"); if (!el) return;
+  const show = current === "conveyor" && !document.querySelector(".app").classList.contains("wide");
+  el.hidden = !show; if (!show) return;
+  const list = Object.values(CHUTE_DATA), n = st => list.filter(c => c.status === st).length;
+  el.innerHTML = `<div class="ch-h"><h3>Chute status</h3><span class="ch-c"><i style="--rag:${RAG.open.c}"></i>${n("open") + n("full")} open</span><span class="ch-c"><i style="--rag:${RAG.closed.c}"></i>${n("closed")} closed</span></div>
+    <div class="ch-grid" role="list">${list.map(c => `<button role="listitem" class="ch ${c.status}" style="--rag:${RAG[c.status].c};--f:${c.fill}%" data-n="${c.chute}" aria-label="Chute ${c.chute}: ${RAG[c.status].label}, ${c.fill}% full"><span class="tk"><span class="fl"></span></span><b>${c.chute}</b></button>`).join("")}</div>
+    <div class="ch-key">${["open", "full", "closed"].map(st => `<span><i style="--rag:${RAG[st].c}"></i>${RAG[st].label}${st === "full" ? " (85%+)" : ""}</span>`).join("")}</div>
+    <div class="ch-tip" hidden></div>`;
+  const tip = el.querySelector(".ch-tip");
+  el.querySelectorAll(".ch").forEach(b => {
+    const c = CHUTE_DATA[b.dataset.n];
+    const showTip = () => {
+      tip.innerHTML = `<div class="ct-h"><b>Chute ${c.chute}</b>${ragTag(c.status)}</div><div class="ct-r"><span>Fill</span><b>${c.status === "closed" ? "Closed" : c.fill + "%"}</b></div>${c.since ? `<div class="ct-r"><span>Since</span><b>${hhmm(c.since)}</b></div>` : ""}${c.reason ? `<div class="ct-m">${esc(c.reason)}</div>` : ""}<div class="ct-m">Benches ${c.benches.map(x => x.bench + " " + (x.status || "").toLowerCase()).join(", ")}</div>`;
+      tip.hidden = false;
+      const er = el.getBoundingClientRect(), br = b.getBoundingClientRect(), tw = tip.offsetWidth;
+      tip.style.left = Math.max(6, Math.min(er.width - tw - 6, br.left - er.left + br.width / 2 - tw / 2)) + "px";
+      tip.style.bottom = (er.bottom - br.top + 6) + "px";
+    };
+    b.addEventListener("pointerenter", showTip); b.addEventListener("focus", showTip);
+    b.addEventListener("pointerleave", () => { tip.hidden = true; }); b.addEventListener("blur", () => { tip.hidden = true; });
+    b.addEventListener("click", () => { const i = hoverables.findIndex(h => h.kind === "chute" && h.rec.chute == c.chute); if (i >= 0) openCard(i); });
+  });
 }
 function renderPanel() {
   if (current === "all") {
@@ -995,10 +1017,10 @@ function renderPanel() {
     const z = Z[current];
     panel.innerHTML = `<button class="btn back" id="back-all">← Back to view all</button>
       <div><div class="kicker"><span class="swatch" style="background:${z.color};color:${z.color}"></span>Section</div><h2>${z.name}</h2><p class="blurb">${ZONE_TEXT[current]}</p></div>
-      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>${current === "conveyor" ? chuteStripHTML() : ""}`;
+      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>`;
     panel.querySelector("#back-all").addEventListener("click", () => setFocus("all"));
-    panel.querySelectorAll(".rag-grid button").forEach(b => b.addEventListener("click", () => { const i = hoverables.findIndex(h => h.kind === "chute" && h.rec.chute == b.dataset.n); if (i >= 0) openCard(i); }));
   }
+  renderChutes();
   [...panel.children].forEach((c, i) => c.style.setProperty("--i", i));
   panel.scrollTop = 0;
   countUp(panel);
@@ -1333,7 +1355,7 @@ const dl = rows => `<dl>${rows.filter(([, v]) => v != null && v !== "").map(([k,
 const ragTag = st => `<span class="rag-tag" style="--rag:${RAG[st].c}"><i></i>${RAG[st].label}</span>`;
 function chuteHTML(h, full) {
   const r = h.rec, b = r.benches || [];
-  const rows = [["Since", r.since ? hhmm(r.since) : null], ["Reason", r.reason], ["Benches", b.map(x => x.bench + " " + (x.status || "").toLowerCase()).join(", ")]];
+  const rows = [["Fill", r.status === "closed" ? "Closed" : r.fill + "%"], ["Since", r.since ? hhmm(r.since) : null], ["Reason", r.reason], ["Benches", b.map(x => x.bench + " " + (x.status || "").toLowerCase()).join(", ")]];
   if (full) rows.push(["Units today", n0(b.reduce((a, x) => a + (+x.units || 0), 0))]);
   return head(h, full).replace("</b>", "</b>" + ragTag(r.status)) + dl(rows) + (full ? "" : `<div class="tip-hint">Click for details</div>`);
 }
