@@ -270,20 +270,20 @@ ul.legend .ln { display: flex; align-items: center; gap: 6px; font-size: 11.5px;
 ul.legend .sw { width: 8px; height: 8px; border-radius: 50%; }
 ul.legend b { font-family: var(--f-display); font-weight: 800; font-size: clamp(14px, 7.5cqi, 17px); line-height: 1; text-align: right; }
 /* Conveyor card: the rings and grade callouts are the whole card */
-.grades.main { flex: 1 1 auto; margin-top: 4px; gap: 18px; }
-.grades.main .ring { width: min(150px, 46%); }
+.grades.main { flex: 1 1 auto; margin-top: 0; gap: 14px; }
+.grades.main .ring { width: min(184px, 58%); }
 .grades.main ul.legend { gap: 10px; }
-.grades.main ul.legend .ln { font-size: 12.5px; }
-.grades.main ul.legend b { font-size: clamp(16px, 8cqi, 24px); }
+.grades.main ul.legend .ln { font-size: 12px; }
+.grades.main ul.legend b { font-size: 15px; }
 @container (max-width: 270px) {
   .grades.main { gap: 12px; }
-  .grades.main .ring { width: 42%; }
+  .grades.main .ring { width: 54%; }
   .grades.main ul.legend { gap: 6px; }
   .grades.main ul.legend li { grid-template-columns: 1fr; }
-  .grades.main ul.legend b { text-align: left; padding-left: 14px; font-size: 16px; }
+  .grades.main ul.legend b { text-align: left; padding-left: 14px; font-size: 14px; }
   .grades.main ul.legend .lu { display: none; }
 }
-.grades.main ul.legend .lu { font-size: 11px; }
+.grades.main ul.legend .lu { font-size: 10.5px; }
 ul.legend .lu { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--f-mono); font-size: 10.5px; color: var(--muted); padding-left: 14px; }
 .has-sel .ring .arc:not(.sel), .has-sel ul.legend li:not(.sel) { opacity: .3; }
 ul.legend li.sel .ln { color: var(--ink); }
