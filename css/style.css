@@ -7,7 +7,7 @@
   --scene: #dfe5ec; --floor: #c9ced3; --dim: #d2d6da; --wall: #e9ecef; --panel: #ffffff;
   --glass: rgba(255, 255, 255, 0.58); --glass-strong: rgba(250, 252, 255, 0.88); --glass-line: rgba(255, 255, 255, 0.85); --glass-hi: rgba(255, 255, 255, 0.9);
   --glass-shadow: 0 10px 30px rgba(30, 45, 70, 0.16), 0 1px 2px rgba(30, 45, 70, 0.08);
-  --g-a: #0aa5cf; --g-b: #2f6be0; --g-c: #6a55d8; --bar: #257de0; --track: rgba(20, 30, 50, 0.08);
+  --g-a: #1c3f9f; --g-b: #4a78e6; --g-c: #a3b8e6; --main: #1c3f9f; --main-hi: #4a78e6; --col: rgba(40, 60, 100, 0.2); --col-trk: rgba(40, 60, 100, 0.06); --bar: #257de0; --track: rgba(20, 30, 50, 0.08);
   --f-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
   --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
@@ -20,7 +20,7 @@
     --scene: #0a1020; --floor: #1b2536; --dim: #263046; --wall: #2a3650; --panel: #111a2d;
     --glass: rgba(13, 21, 40, 0.58); --glass-strong: rgba(11, 18, 34, 0.9); --glass-line: rgba(160, 200, 255, 0.16); --glass-hi: rgba(255, 255, 255, 0.07);
     --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(92, 214, 255, 0.06);
-    --g-a: #5cd6ff; --g-b: #3d84f5; --g-c: #8a76f2; --bar: #4cc6f5; --track: rgba(255, 255, 255, 0.08);
+    --g-a: #2d5fe6; --g-b: #79a1ff; --g-c: #c3d3f5; --main: #2d5fe6; --main-hi: #6f9bff; --col: rgba(170, 195, 240, 0.24); --col-trk: rgba(170, 195, 240, 0.06); --bar: #4cc6f5; --track: rgba(255, 255, 255, 0.08);
     color-scheme: dark;
   }
 }
@@ -30,7 +30,7 @@
   --scene: #0a1020; --floor: #1b2536; --dim: #263046; --wall: #2a3650; --panel: #111a2d;
   --glass: rgba(13, 21, 40, 0.58); --glass-strong: rgba(11, 18, 34, 0.9); --glass-line: rgba(160, 200, 255, 0.16); --glass-hi: rgba(255, 255, 255, 0.07);
   --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(92, 214, 255, 0.06);
-  --g-a: #5cd6ff; --g-b: #3d84f5; --g-c: #8a76f2; --bar: #4cc6f5; --track: rgba(255, 255, 255, 0.08);
+  --g-a: #2d5fe6; --g-b: #79a1ff; --g-c: #c3d3f5; --main: #2d5fe6; --main-hi: #6f9bff; --col: rgba(170, 195, 240, 0.24); --col-trk: rgba(170, 195, 240, 0.06); --bar: #4cc6f5; --track: rgba(255, 255, 255, 0.08);
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
@@ -154,7 +154,8 @@ h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing
 .cbox ul.bars li { grid-template-columns: minmax(0, 1fr) 38% 3.4em; gap: 6px; }
 .cbox ul.bars .bt { height: 6px; }
 .cols.tall { flex: 1 1 auto; height: auto; min-height: 80px; gap: 6px; }
-.cols.tall span { border-radius: 5px 5px 1px 1px; }
+.cols.tall { justify-content: space-around; }
+.cols.tall span { max-width: 22px; }
 .axis.labels span { flex: 1; text-align: center; }
 .scard.flash::after, .cbox.flash::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; border: 1px solid var(--c); box-shadow: 0 0 22px color-mix(in srgb, var(--c) 50%, transparent); opacity: 0; animation: flash .8s ease-out; }
 .sp-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-bottom: 8px; }
@@ -198,9 +199,8 @@ table.stock .empty { text-align: center; color: var(--muted); padding: 18px; }
 .kpi { position: relative; }
 .kpi.flash::after { content: ""; position: absolute; inset: -1px; border-radius: inherit; pointer-events: none; border: 1px solid var(--c); box-shadow: 0 0 26px color-mix(in srgb, var(--c) 55%, transparent), inset 0 0 18px color-mix(in srgb, var(--c) 18%, transparent); opacity: 0; animation: flash .8s ease-out; }
 .cols span, ul.bars li, ul.rows li, .seg-bar span { cursor: pointer; transition: opacity .25s, filter .25s; }
-.cols span:hover { opacity: 1; filter: brightness(1.15); }
 .has-sel .cols span:not(.sel), .has-sel ul.bars li:not(.sel), .has-sel ul.rows li:not(.sel), .has-sel .seg-bar span:not(.sel) { opacity: .3; }
-.cols span.sel { opacity: 1; filter: brightness(1.25) drop-shadow(0 0 6px var(--c)); }
+.cols span.sel { opacity: 1; }
 ul.bars li.sel .bn, ul.bars li.sel b, ul.rows li.sel { color: var(--ink); font-weight: 600; }
 ul.bars li.sel .bt span { filter: drop-shadow(0 0 5px var(--bar)); }
 .axis .read { color: var(--ink); font-weight: 600; }
@@ -211,7 +211,37 @@ ul.bars li.sel .bt span { filter: drop-shadow(0 0 5px var(--bar)); }
 .dock:not(.stock) .kpi .cols { flex: 1 1 auto; height: auto; min-height: 42px; }
 .dock:not(.stock) .kpi > ul.bars { flex: 1 1 auto; align-content: space-between; }
 .dock:not(.stock) .kpi > .seg-bar { margin-top: auto; }
-.cols span { flex: 1; min-height: 2px; background: var(--c, var(--bar)); border-radius: 3px 3px 1px 1px; opacity: .85; transform-origin: bottom; animation: growY .8s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(200ms + var(--j, 0) * 25ms); }
+.cols { justify-content: space-between; }
+/* Slim pill columns on a soft track; the tallest is picked out in the main blue with a glow. */
+.cols span { flex: 1 1 0; max-width: 14px; height: 100%; position: relative; display: block; background: var(--col-trk); border-radius: 99px; }
+.cols span i { position: absolute; left: 0; right: 0; bottom: 0; min-height: 3px; background: var(--col); border-radius: 99px; transform-origin: bottom; animation: growY .8s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(200ms + var(--j, 0) * 25ms); transition: background .25s, box-shadow .25s; }
+.cols span.top i, .cols span.sel i { background: linear-gradient(to top, var(--main), var(--main-hi)); box-shadow: 0 0 14px color-mix(in srgb, var(--main-hi) 55%, transparent); }
+.cols span:hover i { background: color-mix(in srgb, var(--main-hi) 55%, var(--col)); }
+.cols span.top:hover i { background: linear-gradient(to top, var(--main), var(--main-hi)); }
+/* Home route bars: pills on a track, top route in the main blue. */
+.dock:not(.stock) .kpi ul.bars .bt { height: 6px; border-radius: 99px; background: var(--col-trk); }
+.dock:not(.stock) .kpi ul.bars .bt span { border-radius: 99px; background: var(--col); }
+.dock:not(.stock) .kpi ul.bars li.top .bt span, .dock:not(.stock) .kpi ul.bars li.sel .bt span { background: linear-gradient(to right, var(--main), var(--main-hi)); box-shadow: 0 0 12px color-mix(in srgb, var(--main-hi) 55%, transparent); }
+/* Grade rings */
+.grades { display: flex; align-items: center; gap: 12px; margin-top: auto; container-type: inline-size; }
+.ring { width: min(104px, 36%); aspect-ratio: 1; height: auto; flex: none; transform: rotate(-90deg); overflow: visible; }
+.ring circle { fill: none; stroke-width: 6; stroke-linecap: round; }
+.ring .trk { stroke: var(--col-trk); }
+.ring .arc { stroke-dasharray: var(--p) 100; cursor: pointer; animation: ringIn 1s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(200ms + var(--j, 0) * 90ms); transition: opacity .25s, filter .25s; }
+.ring .arc.gA { stroke: var(--g-a); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--main-hi) 60%, transparent)); }
+.ring .arc.gB { stroke: var(--g-b); } .ring .arc.gC { stroke: var(--g-c); }
+.ring text { transform: rotate(90deg); transform-origin: 50px 50px; text-anchor: middle; fill: var(--ink); }
+.ring .rv { font-family: var(--f-display); font-weight: 800; font-size: 12px; }
+.ring .rl { font-size: 7px; fill: var(--muted); }
+ul.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1; min-width: 0; }
+ul.legend li { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; cursor: pointer; transition: opacity .25s; }
+ul.legend .ln { display: flex; align-items: center; gap: 6px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+ul.legend .sw { width: 8px; height: 8px; border-radius: 50%; }
+ul.legend b { font-family: var(--f-display); font-weight: 800; font-size: clamp(14px, 7.5cqi, 17px); line-height: 1; text-align: right; }
+ul.legend .lu { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--f-mono); font-size: 10.5px; color: var(--muted); padding-left: 14px; }
+.has-sel .ring .arc:not(.sel), .has-sel ul.legend li:not(.sel) { opacity: .3; }
+ul.legend li.sel .ln { color: var(--ink); }
+@keyframes ringIn { from { stroke-dasharray: 0 100; } }
 .axis { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 10px; color: var(--muted); }
 
 /* ---------- Charts shared by dock and cards ---------- */

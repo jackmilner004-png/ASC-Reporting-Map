@@ -952,7 +952,7 @@ function rankBars(o, colour) {
 }
 function plainCols(labels, values, unit, what) {
   const max = Math.max(1, ...values);
-  return `<div class="cols tall" role="img" aria-label="${what}: ${labels.map((l, j) => `${l} ${values[j]}`).join(", ")}">${values.map((v, j) => `<span style="height:${(100 * v / max).toFixed(1)}%;--j:${j}" title="${labels[j]}: ${v}" data-r="${labels[j]} · ${n0(v)} ${unit}"></span>`).join("")}</div>
+  return `<div class="cols tall" role="img" aria-label="${what}: ${labels.map((l, j) => `${l} ${values[j]}`).join(", ")}">${values.map((v, j) => `<span class="${v === max ? "top" : ""}" style="--j:${j}" title="${labels[j]}: ${v}" data-r="${labels[j]} · ${n0(v)} ${unit}"><i style="height:${(100 * v / max).toFixed(1)}%"></i></span>`).join("")}</div>
     <div class="axis labels">${labels.map(x => `<span>${x}</span>`).join("")}</div><div class="axis"><span></span><span class="read" aria-live="polite"></span><span></span></div>`;
 }
 const stockCache = {};
@@ -1093,7 +1093,7 @@ function clearSel(k) { k.classList.remove("has-sel"); k.querySelectorAll(".sel")
 function flash(k) { k.classList.remove("flash"); void k.offsetWidth; k.classList.add("flash"); }
 function replay(k) {
   clearSel(k); flash(k);
-  k.querySelectorAll(".cols span, .bt span, .seg-bar").forEach(restartAnim);
+  k.querySelectorAll(".cols i, .bt span, .seg-bar, .ring .arc").forEach(restartAnim);
   countUp(k);
 }
 function selectPart(k, part) {
@@ -1103,9 +1103,9 @@ function selectPart(k, part) {
   k.classList.add("has-sel"); part.classList.add("sel");
   const g = part.dataset.g;
   if (g) k.querySelectorAll(`[data-g="${g}"]`).forEach(x => x.classList.add("sel"));
-  if (part.matches(".cols span")) { restartAnim(part); const r = k.querySelector(".read"); if (r) r.textContent = part.dataset.r || ""; }
+  if (part.matches(".cols span")) { restartAnim(part.querySelector("i")); const r = k.querySelector(".read"); if (r) r.textContent = part.dataset.r || ""; }
   else if (part.matches("ul.bars li")) restartAnim(part.querySelector(".bt span"));
-  else { const seg = k.querySelector(".seg-bar"); seg && seg.querySelectorAll(".sel").forEach(restartAnim); }
+  else k.querySelectorAll(".seg-bar .sel, .ring .arc.sel").forEach(restartAnim);
   flash(k);
 }
 /* Numbers count up from zero when a card appears. */
@@ -1130,7 +1130,7 @@ function hourly(times) {
 }
 function colsHTML({ a, from, to }, what, unit) {
   const max = Math.max(1, ...a), hh = h => String(h).padStart(2, "0") + ":00";
-  return `<div class="cols" role="img" aria-label="${what} per hour, ${hh(from)} to ${hh(to)}, peak ${max}">${a.map((v, j) => `<span style="height:${(100 * v / max).toFixed(1)}%;--j:${j}" title="${hh(from + j)}: ${v}" data-r="${hh(from + j)} · ${v} ${unit}"></span>`).join("")}</div>
+  return `<div class="cols" role="img" aria-label="${what} per hour, ${hh(from)} to ${hh(to)}, peak ${max}">${a.map((v, j) => `<span class="${v === max ? "top" : ""}" style="--j:${j}" title="${hh(from + j)}: ${v}" data-r="${hh(from + j)} · ${v} ${unit}"><i style="height:${(100 * v / max).toFixed(1)}%"></i></span>`).join("")}</div>
     <div class="axis"><span>${hh(from)}</span><span class="read" aria-live="polite"></span><span>${hh(to)}</span></div>`;
 }
 /* Bottom dock: today's numbers for inbound, conveyor output (grade and route) and despatch. */
@@ -1155,7 +1155,7 @@ function renderDock() {
       <div class="sub">cages received · <b>${n0(units(cages))}</b> units · <b>${n0(skus)}</b> SKUs · last at <b>${hm(lastIn)}</b></div>
       ${colsHTML(hourly(cages.map(c => c.deliveredAt)), "Cages delivered", "cages")}`),
     card("conveyor", "", Z.conveyor.color, "Conveyor output", benches.length ? `<b class="big" data-count="${sum(g)}">${n0(sum(g))}</b>
-      <div class="sub">units packed · <b>${open}</b> of ${benches.length} benches open</div>${gradeBlock(g)}` : `<div class="sub">No bench output data loaded.</div>`),
+      <div class="sub">units packed · <b>${open}</b> of ${benches.length} benches open</div>${gradeRings(g)}` : `<div class="sub">No bench output data loaded.</div>`),
     card("conveyor", "routes", Z.conveyor.color, "Output by despatch route", routeBlock(r)),
     card("despatch", "", Z.despatch.color, "Despatch", `<b class="big" data-count="${pals.length}">${n0(pals.length)}</b>
       <div class="sub">pallets built · <b>${n0(totes)}</b> totes · <b>${n0(units(pals))}</b> units · <b>${lanes}</b> of ${DS.lines} lanes</div>
@@ -1166,7 +1166,7 @@ function renderDock() {
   dockEl.querySelectorAll("ul.bars li").forEach((li, j) => li.style.setProperty("--j", j));
   dockEl.addEventListener("click", e => {
     const k = e.target.closest(".kpi"); if (!k) return;
-    const part = e.target.closest(".cols span, ul.bars li, ul.rows li, .seg-bar span");
+    const part = e.target.closest(".cols span, ul.bars li, ul.rows li, ul.legend li, .seg-bar span, .ring .arc");
     if (part) selectPart(k, part); else replay(k);
     if (k.dataset.id !== current) setFocus(k.dataset.id);
   });
@@ -1240,11 +1240,20 @@ function gradeBlock(g) {
   return `<div class="seg-bar" role="img" aria-label="Grade split: ${keys.map(k => `${k} ${pct(g[k], total)}`).join(", ")}">${keys.map(k => g[k] ? `<span class="g${k}" data-g="${k}" style="flex:${g[k]}" title="Grade ${k}: ${n0(g[k])}"></span>` : "").join("")}</div>
     <ul class="rows">${keys.map(k => `<li data-g="${k}"><span class="sw g${k}"></span><span>Grade ${k}</span><b>${n0(g[k])}</b><span class="pc">${pct(g[k], total)}</span></li>`).join("")}</ul>`;
 }
+/* Grade split on the home card: concentric rings (one per grade, arc = share) with a legend beside them. */
+function gradeRings(g) {
+  const total = sum(g), keys = ["A", "B", "C"], R = [42, 33, 24];
+  const short = total >= 1e4 ? (total / 1e3).toFixed(1) + "k" : n0(total);
+  return `<div class="grades"><svg class="ring" viewBox="0 0 100 100" role="img" aria-label="Grade split: ${keys.map(k => `${k} ${pct(g[k], total)}`).join(", ")}">
+      ${keys.map((k, i) => `<circle class="trk" cx="50" cy="50" r="${R[i]}" pathLength="100"/><circle class="arc g${k}" data-g="${k}" cx="50" cy="50" r="${R[i]}" pathLength="100" style="--p:${total ? (100 * g[k] / total).toFixed(1) : 0};--j:${i}"><title>Grade ${k}: ${n0(g[k])} units</title></circle>`).join("")}
+      <text x="50" y="50" class="rv">${short}</text><text x="50" y="59" class="rl">units</text></svg>
+    <ul class="legend">${keys.map(k => `<li data-g="${k}" title="Grade ${k}: ${n0(g[k])} units"><span class="ln"><span class="sw g${k}"></span>Grade ${k}</span><b>${pct(g[k], total)}</b><span class="lu">${n0(g[k])} units</span></li>`).join("")}</ul></div>`;
+}
 /* Routes: ranked horizontal bars, one hue, largest first, figures beside each. */
 function routeBlock(r) {
   const names = DATA.routes.length ? DATA.routes : Object.keys(r || {});
   const rows = names.map(n => [n, +(r || {})[n] || 0]).sort((a, b) => b[1] - a[1]), max = Math.max(1, ...rows.map(x => x[1])), total = sum(r);
-  return `<ul class="bars">${rows.map(([n, v]) => `<li title="${esc(n)}: ${n0(v)} units (${pct(v, total)})"><span class="bn">${esc(n)}</span><span class="bt"><span style="width:${(100 * v / max).toFixed(1)}%"></span></span><b>${n0(v)}</b></li>`).join("")}</ul>`;
+  return `<ul class="bars">${rows.map(([n, v], j) => `<li class="${j === 0 && v ? "top" : ""}" title="${esc(n)}: ${n0(v)} units (${pct(v, total)})"><span class="bn">${esc(n)}</span><span class="bt"><span style="width:${(100 * v / max).toFixed(1)}%"></span></span><b>${n0(v)}</b></li>`).join("")}</ul>`;
 }
 function skuTable(skus, limit) {
   const show = limit ? skus.slice(0, limit) : skus;
