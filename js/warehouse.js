@@ -580,7 +580,7 @@ function buildConveyor() {
   }
   const loopLength = Math.round(2 * loopLen + 2 * PI * loopR);
   const rag = Object.values(CHUTE_DATA).reduce((o, c) => (o[c.status]++, o), { open: 0, full: 0, closed: 0 });
-  return [["Chutes open", rag.open + rag.full], ["Chutes closed", rag.closed], ["Pack benches", benches], ["Sorter loop", loopLength + " m"], ["Sorter height", Hs + " m"], ["Tote pallets", pallets]];
+  return [["Chutes open", rag.open + rag.full], ["Chutes closed", rag.closed], ["Pack benches", benches], ["Sorter loop", loopLength + " m"]];
 }
 
 /* ---------- Despatch: pallets of 24 totes in lanes off the west-wall doors ---------- */
