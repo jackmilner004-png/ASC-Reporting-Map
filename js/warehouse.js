@@ -479,7 +479,6 @@ function fmtTime(s) { const d = new Date(s); return isNaN(d) ? s : d.toLocaleStr
 function buildInbound() {
   const r = AREAS.inbound, z = "inbound";
   for (let i = 0; i < doorsIn; i++) put(z, "door", { w: D.width, h: D.height, n: i + 1, kind: "in" }, 0, 0, doorZ[i], -PI / 2);
-  floorPaint(z, inApron - 1, r.z1 - r.z0 - 0.6, r.x0 + (inApron - 1) / 2, (r.z0 + r.z1) / 2, "#5f8fc0");
   const laneX0 = r.x0 + inApron, laneLen = IN.cagesPerLane * inSlot + 0.3, lz0 = (r.z0 + r.z1) / 2 - IN.lanes * inLane / 2;
   for (let i = 0; i <= IN.lanes; i++) floorPaint(z, laneLen, 0.05, laneX0 + laneLen / 2, lz0 + i * inLane, "#f2b705");
   const cap = IN.lanes * IN.cagesPerLane, cages = DATA.inboundCages.slice(0, cap);
@@ -564,7 +563,6 @@ function buildConveyor() {
 function buildDespatch() {
   const r = AREAS.despatch, z = "despatch";
   for (let i = 0; i < doorsOut; i++) put(z, "door", { w: D.width, h: D.height, n: doorsIn + i + 1, kind: "out" }, 0, 0, doorZ[doorsIn + i], -PI / 2);
-  floorPaint(z, dsApron - 1, r.z1 - r.z0 - 0.6, r.x0 + (dsApron - 1) / 2, (r.z0 + r.z1) / 2, "#c2577a");
   const laneX0 = r.x0 + dsApron, laneLen = DS.palletsPerLine * dsSlot + 0.3, lz0 = (r.z0 + r.z1) / 2 - DS.lines * dsLane / 2;
   for (let i = 0; i <= DS.lines; i++) floorPaint(z, laneLen, 0.06, laneX0 + laneLen / 2, lz0 + i * dsLane, "#f2b705");
   floorPaint(z, 0.08, DS.lines * dsLane, laneX0 - 0.02, lz0 + DS.lines * dsLane / 2, "#f2b705");
