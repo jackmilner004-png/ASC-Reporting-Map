@@ -255,13 +255,13 @@ ul.bars li.sel .bt span { filter: drop-shadow(0 0 5px var(--bar)); }
 .dock:not(.stock) .kpi ul.bars li.top .bt span, .dock:not(.stock) .kpi ul.bars li.sel .bt span { background: linear-gradient(to right, var(--main), var(--main-hi)); box-shadow: 0 0 12px color-mix(in srgb, var(--main-hi) 55%, transparent); }
 /* Grade rings */
 .grades { display: flex; align-items: center; gap: 12px; margin-top: auto; container-type: inline-size; }
-.ring { width: min(104px, 36%); aspect-ratio: 1; height: auto; flex: none; transform: rotate(-90deg); overflow: visible; }
+.ring { width: min(104px, 36%); aspect-ratio: 1; height: auto; flex: none; transform: rotate(135deg); overflow: visible; }   /* gauge: 270° arcs from bottom left, gap at the bottom */
 .ring circle { fill: none; stroke-width: 6; stroke-linecap: round; }
-.ring .trk { stroke: var(--col-trk); }
-.ring .arc { stroke-dasharray: var(--p) 100; cursor: pointer; animation: ringIn 1s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(200ms + var(--j, 0) * 90ms); transition: opacity .25s, filter .25s; }
+.ring .trk { stroke: var(--col-trk); stroke-dasharray: 75 100; }
+.ring .arc { stroke-dasharray: calc(var(--p) * 0.75) 100; cursor: pointer; animation: ringIn 1s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(200ms + var(--j, 0) * 90ms); transition: opacity .25s, filter .25s; }
 .ring .arc.gA { stroke: var(--g-a); filter: drop-shadow(0 0 4px color-mix(in srgb, var(--main-hi) 60%, transparent)); }
 .ring .arc.gB { stroke: var(--g-b); } .ring .arc.gC { stroke: var(--g-c); }
-.ring text { transform: rotate(90deg); transform-origin: 50px 50px; text-anchor: middle; fill: var(--ink); }
+.ring text { transform: rotate(-135deg); transform-origin: 50px 50px; text-anchor: middle; fill: var(--ink); }
 .ring .rv { font-family: var(--f-display); font-weight: 800; font-size: 12px; }
 .ring .rl { font-size: 7px; fill: var(--muted); }
 ul.legend { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; flex: 1; min-width: 0; }
