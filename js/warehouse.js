@@ -1185,8 +1185,7 @@ function renderDock() {
     card("inbound", "", Z.inbound.color, "Inbound", `<b class="big" data-count="${cages.length}">${n0(cages.length)}</b>
       <div class="sub">cages received · <b>${n0(units(cages))}</b> units · <b>${n0(skus)}</b> SKUs · last at <b>${hm(lastIn)}</b></div>
       ${colsHTML(hourly(cages.map(c => c.deliveredAt)), "Cages delivered", "cages")}`),
-    card("conveyor", "", Z.conveyor.color, "Conveyor output", benches.length ? `<b class="big" data-count="${sum(g)}">${n0(sum(g))}</b>
-      <div class="sub">units packed · <b>${open}</b> of ${benches.length} benches open</div>${gradeRings(g)}` : `<div class="sub">No bench output data loaded.</div>`),
+    card("conveyor", "", Z.conveyor.color, "Conveyor output", benches.length ? gradeRings(g, true) : `<div class="sub">No bench output data loaded.</div>`),
     card("conveyor", "routes", Z.conveyor.color, "Output by despatch route", routeBlock(r)),
     card("despatch", "", Z.despatch.color, "Despatch", `<b class="big" data-count="${pals.length}">${n0(pals.length)}</b>
       <div class="sub">pallets built · <b>${n0(totes)}</b> totes · <b>${n0(units(pals))}</b> units · <b>${lanes}</b> of ${DS.lines} lanes</div>
@@ -1272,10 +1271,10 @@ function gradeBlock(g) {
     <ul class="rows">${keys.map(k => `<li data-g="${k}"><span class="sw g${k}"></span><span>Grade ${k}</span><b>${n0(g[k])}</b><span class="pc">${pct(g[k], total)}</span></li>`).join("")}</ul>`;
 }
 /* Grade split on the home card: concentric rings (one per grade, arc = share) with a legend beside them. */
-function gradeRings(g) {
+function gradeRings(g, main) {
   const total = sum(g), keys = ["A", "B", "C"], R = [42, 33, 24];
   const short = total >= 1e4 ? (total / 1e3).toFixed(1) + "k" : n0(total);
-  return `<div class="grades"><svg class="ring" viewBox="0 0 100 100" role="img" aria-label="Grade split: ${keys.map(k => `${k} ${pct(g[k], total)}`).join(", ")}">
+  return `<div class="grades${main ? " main" : ""}"><svg class="ring" viewBox="0 0 100 100" role="img" aria-label="Grade split: ${keys.map(k => `${k} ${pct(g[k], total)}`).join(", ")}">
       ${keys.map((k, i) => `<circle class="trk" cx="50" cy="50" r="${R[i]}" pathLength="100"/><circle class="arc g${k}" data-g="${k}" cx="50" cy="50" r="${R[i]}" pathLength="100" style="--p:${total ? (100 * g[k] / total).toFixed(1) : 0};--j:${i}"><title>Grade ${k}: ${n0(g[k])} units</title></circle>`).join("")}
       <text x="50" y="50" class="rv">${short}</text><text x="50" y="59" class="rl">units</text></svg>
     <ul class="legend">${keys.map(k => `<li data-g="${k}" title="Grade ${k}: ${n0(g[k])} units"><span class="ln"><span class="sw g${k}"></span>Grade ${k}</span><b>${pct(g[k], total)}</b><span class="lu">${n0(g[k])} units</span></li>`).join("")}</ul></div>`;
