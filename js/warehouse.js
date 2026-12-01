@@ -806,8 +806,8 @@ function build() {
 }
 
 /* ---------- Framing: eagle-eye view from the south side, angled down ---------- */
-const EL = 64 * PI / 180, AZ = 160 * PI / 180;   // from the back-right corner, a little off top-down
-const ALL = { x0: -BW / 2, x1: BW / 2, z0: -BD / 2, z1: BD / 2, zoom: 0.95 };   // zoom < 1 frames the whole site a little closer
+const EL = 48 * PI / 180, AZ = 146 * PI / 180;   // oblique view from the back-right corner
+const ALL = { x0: -BW / 2, x1: BW / 2, z0: -BD / 2, z1: BD / 2, zoom: 0.72 };   // zoom < 1 frames the whole site a little closer
 /* The glass panels cover the edges of the canvas, so framing uses the free area between them. */
 let inset = { l: 0, r: 0, b: 0 };
 const WIDE = new Set(["storage", "hangstore"]);       // sections whose detail panel opens wide
