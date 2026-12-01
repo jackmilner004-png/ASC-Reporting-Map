@@ -97,6 +97,14 @@ const SITE = {
     for (const sx of [-1, 1]) { g.add(bx(0.04, h2, 0.04, M.frame, sx * (trayW / 2 - 0.1), h2 / 2, L + 0.3)); g.add(bx(0.04, h1 - 0.1, 0.04, M.frame, sx * 0.27, (h1 - 0.1) / 2, 0.2)); }
     return g;
   },
+  /* Status beacon pole: thin post with a base plate and a lamp housing on top. */
+  ragPole(p) {
+    const g = new T.Group(), h = p.h;
+    g.add(bx(0.18, 0.02, 0.18, M.frame, 0, 0.01, 0));
+    g.add(bx(0.045, h, 0.045, M.frame, 0, h / 2, 0));
+    g.add(bx(0.13, 0.05, 0.13, M.black, 0, h + 0.025, 0));
+    return g;
+  },
   /* Curved belt section. Centre at origin, centreline radius p.r, running from
      angle p.a0 through p.angle (radians), point = (r cos a, r sin a) in X/Z. */
   curve(p) {
@@ -404,6 +412,14 @@ DATA.stock = Object.assign({ vendors: [] }, DATA.stock);
 DATA.stock.racking = Object.assign({ pallets: [] }, DATA.stock.racking);
 DATA.stock.hanging = Object.assign({ garments: [] }, DATA.stock.hanging);
 const BENCH_DATA = Object.fromEntries(DATA.benchOutput.map(b => [String(b.bench), b]));
+/* Chute RAG status: green open, amber nearly full, red closed. Unlisted chutes are open. */
+const RAG = { open: { c: "#2fd27a", label: "Open" }, full: { c: "#f2a93b", label: "Nearly full" }, closed: { c: "#f0566b", label: "Closed" } };
+const RAG_POLE = 3.1, CHUTE_LAMPS = [];
+const CHUTE_DATA = {};
+for (let n = 1; n <= C.conveyor.chutes; n++) {
+  const s = (DATA.chutes || []).find(c => +c.chute === n) || { chute: n, status: "open" };
+  CHUTE_DATA[n] = { ...s, status: RAG[s.status] ? s.status : "open", benches: DATA.benchOutput.filter(b => +b.chute === n) };
+}
 
 /* =========================================================================
    Layout (Jack's remap, 25 Nov):
@@ -519,6 +535,13 @@ function buildConveyor() {
     for (let k = 0; k < perSide[si]; k++) {
       const x = lx0 + 1 + (k + 0.5) * CV.chuteSpacing, ry = side > 0 ? 0 : PI, edge = zc + side * edgeOff;
       put(z, "chute", { L: chuteRun, h1: Hs - 0.02, h2: 0.86, trayW }, x, 0, edge, ry); chutes++;
+      { // RAG beacon on a pole at the tray end of the chute (Jack, 1 Dec)
+        const n = si * perSide[0] + k + 1, px = x + trayW / 2 + 0.12, pz = edge + side * (chuteRun + 0.45);
+        put(z, "ragPole", { h: RAG_POLE }, px, 0, pz);
+        const rec = CHUTE_DATA[n];
+        CHUTE_LAMPS.push({ n, x: px, z: pz, rec });
+        hoverables.push({ kind: "chute", rec, zone: z, x: px, y: RAG_POLE / 2 + 0.2, z: pz, w: 0.5, h: RAG_POLE + 0.4, d: 0.5, lift: false });
+      }
       for (let j = 0; j < nb; j++) {
         // back to back along the chute line: bench A faces west, bench B east, operators either side
         const face = j % 2 ? 1 : -1, bxp = x + face * 0.42, bzp = zc + side * (benchOff + Math.floor(j / 2) * 1.9);
@@ -556,7 +579,8 @@ function buildConveyor() {
     if (R() < 0.85) { palletLoad(z, mx - 0.35 - spurLen - 0.75, 0, sz, 0, "tote", 1.4); pallets++; }
   }
   const loopLength = Math.round(2 * loopLen + 2 * PI * loopR);
-  return [["Chutes", chutes], ["Pack benches", benches], ["Sorter loop", loopLength + " m"], ["Sorter height", Hs + " m"], ["Induction cages", cages], ["Tote pallets", pallets]];
+  const rag = Object.values(CHUTE_DATA).reduce((o, c) => (o[c.status]++, o), { open: 0, full: 0, closed: 0 });
+  return [["Chutes open", rag.open + rag.full], ["Chutes closed", rag.closed], ["Pack benches", benches], ["Sorter loop", loopLength + " m"], ["Sorter height", Hs + " m"], ["Tote pallets", pallets]];
 }
 
 /* ---------- Despatch: pallets of 24 totes in lanes off the west-wall doors ---------- */
@@ -721,6 +745,16 @@ function build() {
   const stats = {};
   for (const z of ZONES) stats[z.id] = BUILD[z.id]();
   flushInstances();
+  // Chute beacons: unlit lamps with a soft halo so open/closed reads from the eagle-eye view,
+  // and they keep their colour when the conveyor is dimmed.
+  const lampGeo = new T.CylinderGeometry(0.13, 0.13, 0.26, 16), haloGeo = new T.SphereGeometry(0.34, 16, 12);
+  for (const L of CHUTE_LAMPS) {
+    const col = new T.Color(RAG[L.rec.status].c);
+    const lamp = new T.Mesh(lampGeo, new T.MeshBasicMaterial({ color: col, toneMapped: false }));
+    const halo = new T.Mesh(haloGeo, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
+    lamp.position.set(L.x, RAG_POLE + 0.18, L.z); halo.position.copy(lamp.position);
+    zoneGroups.conveyor.add(lamp, halo);
+  }
   const floorTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,0.07)"; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); });
   floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping; floorTex.repeat.set(BW / 6, BD / 6);
   const floorMat = std(css("--floor"), { map: floorTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
@@ -941,6 +975,12 @@ function moveNavInd() {
   ind.style.transform = `translateY(${b.offsetTop}px)`; ind.style.height = b.offsetHeight + "px";
   ind.style.setProperty("--c", "var(--main-hi)");
 }
+function chuteStripHTML() {
+  const list = Object.values(CHUTE_DATA);
+  const n = st => list.filter(c => c.status === st).length;
+  return `<div><h3>Chute status</h3><div class="rag-grid" role="list">${list.map(c => `<button role="listitem" style="--rag:${RAG[c.status].c}" class="${c.status}" data-n="${c.chute}" title="Chute ${c.chute}: ${RAG[c.status].label}${c.reason ? " · " + esc(c.reason) : ""}"><i></i>${c.chute}</button>`).join("")}</div>
+    <div class="rag-key">${["open", "full", "closed"].map(st => `<span style="--rag:${RAG[st].c}"><i></i>${RAG[st].label} <b>${n(st)}</b></span>`).join("")}</div></div>`;
+}
 function renderPanel() {
   if (current === "all") {
     const sx = ZONE_STATS_EXTRA.storage || {};
@@ -955,8 +995,9 @@ function renderPanel() {
     const z = Z[current];
     panel.innerHTML = `<button class="btn back" id="back-all">← Back to view all</button>
       <div><div class="kicker"><span class="swatch" style="background:${z.color};color:${z.color}"></span>Section</div><h2>${z.name}</h2><p class="blurb">${ZONE_TEXT[current]}</p></div>
-      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>`;
+      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>${current === "conveyor" ? chuteStripHTML() : ""}`;
     panel.querySelector("#back-all").addEventListener("click", () => setFocus("all"));
+    panel.querySelectorAll(".rag-grid button").forEach(b => b.addEventListener("click", () => { const i = hoverables.findIndex(h => h.kind === "chute" && h.rec.chute == b.dataset.n); if (i >= 0) openCard(i); }));
   }
   [...panel.children].forEach((c, i) => c.style.setProperty("--i", i));
   panel.scrollTop = 0;
@@ -1281,16 +1322,24 @@ function skuTable(skus, limit) {
   return `<table class="skus">${show.map(s => `<tr><td class="sku">${esc(s.sku)}</td><td>${esc(s.description || "")}</td><td class="q">×${esc(s.qty)}</td></tr>`).join("")}</table>
     ${skus.length > show.length ? `<div class="tip-more">+ ${skus.length - show.length} more SKUs</div>` : ""}`;
 }
-const KIND = { cage: "Inbound cage", pallet: "Despatch pallet", bench: "Pack bench", stock: "Storage pallet", garment: "Hanging garment" };
+const KIND = { chute: "Chute", cage: "Inbound cage", pallet: "Despatch pallet", bench: "Pack bench", stock: "Storage pallet", garment: "Hanging garment" };
 const owner = r => r.type === "dropship" ? r.vendor || "Dropship" : r.type === "jobber" ? "Jobber (grade C)" : "Consumables";
 const stockUnits = r => r.totes ? r.totes.reduce((a, t) => a + t.lines.reduce((b, l) => b + (+l.qty || 0), 0), 0) : (r.lines || []).reduce((a, l) => a + (+l.qty || 0), 0);
 function head(h, closable) {
-  const r = h.rec, id = h.kind === "bench" ? "Bench " + r.bench : (r.id || "No ID");
+  const r = h.rec, id = h.kind === "bench" ? "Bench " + r.bench : h.kind === "chute" ? "Chute " + r.chute : (r.id || "No ID");
   return `<div class="tip-h"><span class="tip-k">${KIND[h.kind]}</span><b>${esc(id)}</b>${closable ? `<button class="x" aria-label="Close" data-close>×</button>` : ""}</div>`;
 }
 const dl = rows => `<dl>${rows.filter(([, v]) => v != null && v !== "").map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
+const ragTag = st => `<span class="rag-tag" style="--rag:${RAG[st].c}"><i></i>${RAG[st].label}</span>`;
+function chuteHTML(h, full) {
+  const r = h.rec, b = r.benches || [];
+  const rows = [["Since", r.since ? hhmm(r.since) : null], ["Reason", r.reason], ["Benches", b.map(x => x.bench + " " + (x.status || "").toLowerCase()).join(", ")]];
+  if (full) rows.push(["Units today", n0(b.reduce((a, x) => a + (+x.units || 0), 0))]);
+  return head(h, full).replace("</b>", "</b>" + ragTag(r.status)) + dl(rows) + (full ? "" : `<div class="tip-hint">Click for details</div>`);
+}
 function compactHTML(h) {
   const r = h.rec;
+  if (h.kind === "chute") return chuteHTML(h, false);
   if (h.kind === "stock") return head(h) + dl([[r.type === "dropship" ? "Vendor" : "Stock", owner(r)], ["Location", r.location], [r.totes ? "Totes" : "Units", r.totes ? r.totes.length : n0(stockUnits(r))]]) + `<div class="tip-hint">Click for totes and SKUs</div>`;
   if (h.kind === "garment") return head(h) + dl([["SKU", r.sku], ["Location", r.location], ["Stock", owner(r)]]) + `<div class="tip-hint">Click for details</div>`;
   const rows = h.kind === "cage" ? [["From", r.origin], ["Delivered", fmtTime(r.deliveredAt)]]
@@ -1300,6 +1349,7 @@ function compactHTML(h) {
 }
 function fullHTML(h) {
   const r = h.rec, skus = Array.isArray(r.skus) ? r.skus : [], units = skus.reduce((a, s) => a + (+s.qty || 0), 0);
+  if (h.kind === "chute") return chuteHTML(h, true);
   if (h.kind === "bench") {
     if (r.missing) return head(h, true) + `<p class="tip-hint">No output data for this bench.</p>`;
     return head(h, true) + dl([["Chute", r.chute], ["Operator", r.operator], ["Status", r.status], ["Units today", n0(r.units)], ["Units per hour", r.unitsPerHour], ["Last item", r.lastItemAt ? fmtTime(r.lastItemAt) : null]])
@@ -1458,7 +1508,7 @@ const hm2 = h => h >= 1 ? `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).
 const hhmm = t => esc(fmtTime(t).split(", ").pop());
 function buildInsights() {
   const out = [], idx = new Map();
-  hoverables.forEach((h, i) => { if (h.rec && (h.rec.id || h.rec.bench)) idx.set(h.kind === "bench" ? "B" + h.rec.bench : h.rec.id, i); });
+  hoverables.forEach((h, i) => { if (h.kind === "chute") idx.set("CH" + h.rec.chute, i); else if (h.rec && (h.rec.id || h.rec.bench)) idx.set(h.kind === "bench" ? "B" + h.rec.bench : h.rec.id, i); });
   const add = o => out.push({ ...o, at: o.ref != null ? idx.get(o.ref) : undefined });
   // Inbound: cages receipted but still waiting to go onto the conveyor
   const CAGE_H = 8;
@@ -1475,6 +1525,13 @@ function buildInsights() {
       title: `Bench ${b.bench} grading ${Math.round(c * 100)}% as C`, msg: `${n0(g.C)} of ${n0(tot)} units graded C today${b.operator ? " by " + esc(b.operator) : ""}. Site average is ${pct(INS_AVG_C, 1)}. Check grading.` });
     if (inv >= 0.25) add({ id: "bench-inv-" + b.bench, sev: "med", area: "conveyor", ref: "B" + b.bench, t: b.lastItemAt,
       title: `Bench ${b.bench} sending ${Math.round(inv * 100)}% for investigation`, msg: `${n0(b.investigate)} of ${n0(b.units)} units sent for further investigation today${b.operator ? " by " + esc(b.operator) : ""}.` });
+  }
+  // Conveyor: chutes closed or nearly full (RAG beacons)
+  for (const c of Object.values(CHUTE_DATA)) {
+    if (c.status === "closed") add({ id: "chute-closed-" + c.chute, sev: "med", area: "conveyor", ref: "CH" + c.chute, t: c.since,
+      title: `Chute ${c.chute} closed`, msg: `Closed since ${c.since ? hhmm(c.since) : "earlier"}${c.reason ? ". " + esc(c.reason) : ""}. Items for it recirculate on the sorter.` });
+    if (c.status === "full") add({ id: "chute-full-" + c.chute, sev: "med", area: "conveyor", ref: "CH" + c.chute, t: c.since,
+      title: `Chute ${c.chute} nearly full`, msg: `${c.reason ? esc(c.reason) + ". " : ""}Clear the tray before it closes and sends items round again.` });
   }
   // Despatch: pallets left behind when their route was collected
   const left = new Set();
@@ -1611,6 +1668,7 @@ function buildIndex() {
     const rc = h.rec;
     if (h.kind === "cage") add("Cage", rc.id, (rc.origin || "Inbound") + (rc.trailer ? " · " + rc.trailer : ""), () => goItem(i));
     else if (h.kind === "pallet") add("Pallet", rc.id, rc.route + " · lane " + rc.lane, () => goItem(i));
+    else if (h.kind === "chute") add("Chute", "Chute " + rc.chute, RAG[rc.status].label + (rc.reason ? " · " + rc.reason : ""), () => goItem(i), rc.status);
     else if (h.kind === "bench") add("Bench", "Bench " + rc.bench, (rc.status || "") + (rc.operator ? " · " + rc.operator : ""), () => goItem(i), rc.operator || "");
     else if (h.kind === "stock") add("Pallet", rc.id, owner(rc) + " · " + rc.location, () => goStock("storage", rc.id), rc.location);
     else if (h.kind === "garment") add("Garment", rc.id, (rc.description || "") + " · " + rc.location, () => goStock("hangstore", rc.id), rc.location + " " + (rc.sku || ""));

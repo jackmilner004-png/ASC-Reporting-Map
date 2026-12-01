@@ -19,3 +19,13 @@ window.ASC_DATA.collections = [
   { route: "Thorncliffe Flat", trailer: "TRL-3110", collectedAt: "2026-11-25T06:40:00", pallets: 10 },
   { route: "Clearance", trailer: "TRL-3092", collectedAt: "2026-11-25T09:30:00", pallets: 3 }
 ];
+
+/* Chute status from sorter control (sample). open = green, full = amber (nearly full, sorter
+   holding items), closed = red. Chutes not listed are open. */
+window.ASC_DATA.chutes = [
+  { chute: 6, status: "closed", since: "2026-11-25T11:40:00", reason: "Bench 6A closed, short staffed" },
+  { chute: 11, status: "closed", since: "2026-11-25T12:15:00", reason: "Jam cleared, awaiting engineer sign off" },
+  { chute: 22, status: "closed", since: "2026-11-25T10:55:00", reason: "Bench 22A closed, 22B on break" },
+  { chute: 9, status: "full", since: "2026-11-25T13:02:00", reason: "Tray at 90%, items recirculating" },
+  { chute: 17, status: "full", since: "2026-11-25T13:08:00", reason: "Tray at 85%" }
+];
