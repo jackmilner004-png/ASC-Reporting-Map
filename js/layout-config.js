@@ -12,7 +12,8 @@
      east: hanging storage to the north, manual processing below it.
    ========================================================================= */
 window.ASC_LAYOUT = {
-  site: { name: "ASC returns centre", wallHeight: 8, outdoor: false },   // outdoor: yard/trailers/trees (js/outdoor.js). false = off at start; the Yard button turns it on
+  site: { name: "ASC returns centre", wallHeight: 8, outdoor: false, startSection: "conveyor" },   // startSection: shown when the dashboard opens ("all" = whole site)
+    // outdoor: yard/trailers/trees (js/outdoor.js). false = off at start; the Yard button turns it on
 
   bayDoors: {
     count: 6,

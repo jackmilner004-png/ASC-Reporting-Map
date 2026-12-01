@@ -45,7 +45,8 @@ const Z = Object.fromEntries(ZONES.map(z => [z.id, z]));
 const M = {
   steel: std("#9aa3aa", { metalness: 0.6, roughness: 0.4 }),
   frame: std("#3d4a57", { metalness: 0.5, roughness: 0.5 }),
-  benchTop: std("#c3c9ce", { metalness: 0.25, roughness: 0.45 }),
+  benchTop: std("#222529", { metalness: 0.2, roughness: 0.5 }),   // benches are black
+  benchFrame: std("#121417", { metalness: 0.4, roughness: 0.5 }),
   black: std("#1b1e21", { roughness: 0.5 }),
   screen: std("#33424f", { roughness: 0.2, metalness: 0.3, emissive: "#18242e" }),
   rackBlue: std("#2f5d9e", { metalness: 0.4, roughness: 0.5 }),
@@ -72,9 +73,9 @@ const SITE = {
   bench() {
     const g = new T.Group();
     g.add(bx(1.8, 0.04, 0.8, M.benchTop, 0, 0.88, 0));
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(bx(0.05, 0.86, 0.05, M.frame, sx * 0.85, 0.43, sz * 0.35));
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) g.add(bx(0.05, 0.86, 0.05, M.benchFrame, sx * 0.85, 0.43, sz * 0.35));
     g.add(bx(1.72, 0.025, 0.7, M.benchTop, 0, 0.25, 0));
-    for (const sx of [-1, 1]) g.add(bx(0.04, 0.72, 0.04, M.frame, sx * 0.85, 1.26, -0.38));
+    for (const sx of [-1, 1]) g.add(bx(0.04, 0.72, 0.04, M.benchFrame, sx * 0.85, 1.26, -0.38));
     g.add(bx(1.8, 0.03, 0.3, M.benchTop, 0, 1.5, -0.25));
     g.add(bx(0.5, 0.31, 0.03, M.screen, 0.45, 1.2, -0.3));
     g.add(bx(0.04, 0.2, 0.04, M.black, 0.45, 0.98, -0.31));
@@ -1467,7 +1468,9 @@ requestAnimationFrame(() => {
   resize();
   applyTheme();
   const start = location.hash.slice(1);
-  setFocus(Z[start] ? start : "all", true);
+  // Opens on Conveyor processing (site.startSection in layout-config.js); a #section link, or #all, overrides it.
+  const first = C.site.startSection || "conveyor";
+  setFocus(Z[start] || start === "all" ? start : Z[first] ? first : "all", true);
   document.getElementById("loading").hidden = true;
   Object.assign(window.ASC_MAP, { ready: true, current: () => current });
   dispatchEvent(new CustomEvent("asc-map-ready"));
