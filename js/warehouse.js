@@ -930,7 +930,7 @@ const NAV_ICON = {
   despatch: '<path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/>'
 };
 function renderSections() {
-  const btn = (id, name, color, key) => `<button data-id="${id}" aria-pressed="false" title="${name} (key ${key})" aria-label="${name}" style="--c:${color || "var(--accent)"}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${NAV_ICON[id]}</svg><span class="lbl">${name}</span><kbd>${key}</kbd></button>`;
+  const btn = (id, name, color, key) => `<button data-id="${id}" aria-pressed="false" title="${name} (key ${key})" aria-label="${name}" style="--c:${color || "var(--accent)"}"><svg class="ico" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" aria-hidden="true">${NAV_ICON[id]}</svg><span class="lbl">${name}</span><kbd>${key}</kbd></button>`;
   sectionsEl.innerHTML = `<span class="nav-ind" aria-hidden="true"></span>` + btn("all", "View all", null, "0") + ZONES.map(z => btn(z.id, z.name, z.color, z.key)).join("");
   sectionsEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) setFocus(b.dataset.id); });
 }

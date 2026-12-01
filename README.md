@@ -53,3 +53,5 @@ The zone arrangement follows Jack's remap: all bay doors on the west wall (inbou
 | `js/sample-data.js` | Sample records for the hover tooltips |
 | `js/sample-stock.js` | Sample stock for Storage and Hanging storage (pallets, totes, garments, locations) |
 | `js/warehouse.js` | Site elements (benches, chutes, curves, incline, roller conveyor, racking, rails, dock doors), zone layout and the viewer |
+
+Cache busting: `index.html` loads the CSS and scripts with a `?v=` version so browsers fetch fresh copies after each change. Bump it when you edit those files (any new value works).
