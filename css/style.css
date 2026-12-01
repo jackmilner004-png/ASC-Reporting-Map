@@ -4,20 +4,20 @@
 :root {
   --bg: #e6ebf1; --ink: #121722; --muted: #566174; --line: rgba(20, 30, 50, 0.12);
   --accent: #1d6fe0; --accent-ink: #1557b0; --chip: rgba(255, 255, 255, 0.55); --chip-on: rgba(255, 255, 255, 0.95);
-  --scene: #dfe5ec; --floor: #c9ced3; --dim: #d2d6da; --wall: #e9ecef; --panel: #ffffff;
+  --scene: #dfe5ec; --ground: #d8dee6; --grid: #b6c1d0; --floor: #c9ced3; --dim: #d2d6da; --wall: #e9ecef; --panel: #ffffff;
   --glass: rgba(255, 255, 255, 0.58); --glass-strong: rgba(250, 252, 255, 0.88); --glass-line: rgba(255, 255, 255, 0.85); --glass-hi: rgba(255, 255, 255, 0.9);
   --glass-shadow: 0 10px 30px rgba(30, 45, 70, 0.16), 0 1px 2px rgba(30, 45, 70, 0.08);
   --g-a: #1c3f9f; --g-b: #4a78e6; --g-c: #a3b8e6; --main: #1c3f9f; --main-hi: #4a78e6; --col: rgba(40, 60, 100, 0.2); --col-trk: rgba(40, 60, 100, 0.06); --bar: #257de0; --track: rgba(20, 30, 50, 0.08);
   --f-display: "Archivo", "Arial Narrow", system-ui, sans-serif;
   --f-body: "Inter", system-ui, -apple-system, "Segoe UI", sans-serif;
   --f-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
-  --gap: 16px; --left-w: 236px; --right-w: 320px;
+  --gap: 16px; --left-w: 236px; --right-w: 320px; --rail-w: 60px;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
     --bg: #060a14; --ink: #eaf1ff; --muted: #8e9cb8; --line: rgba(170, 200, 255, 0.12);
     --accent: #5cd6ff; --accent-ink: #5cd6ff; --chip: rgba(255, 255, 255, 0.05); --chip-on: rgba(92, 214, 255, 0.14);
-    --scene: #0a1020; --floor: #1b2536; --dim: #263046; --wall: #2a3650; --panel: #111a2d;
+    --scene: #0a1020; --ground: #0d1628; --grid: #22355a; --floor: #1b2536; --dim: #263046; --wall: #2a3650; --panel: #111a2d;
     --glass: rgba(13, 21, 40, 0.58); --glass-strong: rgba(11, 18, 34, 0.9); --glass-line: rgba(160, 200, 255, 0.16); --glass-hi: rgba(255, 255, 255, 0.07);
     --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(92, 214, 255, 0.06);
     --g-a: #2d5fe6; --g-b: #79a1ff; --g-c: #c3d3f5; --main: #2d5fe6; --main-hi: #6f9bff; --col: rgba(170, 195, 240, 0.24); --col-trk: rgba(170, 195, 240, 0.06); --bar: #4cc6f5; --track: rgba(255, 255, 255, 0.08);
@@ -27,7 +27,7 @@
 :root[data-theme="dark"] {
   --bg: #060a14; --ink: #eaf1ff; --muted: #8e9cb8; --line: rgba(170, 200, 255, 0.12);
   --accent: #5cd6ff; --accent-ink: #5cd6ff; --chip: rgba(255, 255, 255, 0.05); --chip-on: rgba(92, 214, 255, 0.14);
-  --scene: #0a1020; --floor: #1b2536; --dim: #263046; --wall: #2a3650; --panel: #111a2d;
+  --scene: #0a1020; --ground: #0d1628; --grid: #22355a; --floor: #1b2536; --dim: #263046; --wall: #2a3650; --panel: #111a2d;
   --glass: rgba(13, 21, 40, 0.58); --glass-strong: rgba(11, 18, 34, 0.9); --glass-line: rgba(160, 200, 255, 0.16); --glass-hi: rgba(255, 255, 255, 0.07);
   --glass-shadow: 0 12px 36px rgba(0, 0, 0, 0.45), 0 0 0 0.5px rgba(92, 214, 255, 0.06);
   --g-a: #2d5fe6; --g-b: #79a1ff; --g-c: #c3d3f5; --main: #2d5fe6; --main-hi: #6f9bff; --col: rgba(170, 195, 240, 0.24); --col-trk: rgba(170, 195, 240, 0.06); --bar: #4cc6f5; --track: rgba(255, 255, 255, 0.08);
@@ -74,12 +74,15 @@ code { font-family: var(--f-mono); font-size: 0.92em; }
 .sections { position: relative; padding: 6px; display: flex; flex-direction: column; gap: 2px; overflow-y: auto; }
 .sections button {
   position: relative; z-index: 1; border: 0; background: none; padding: 9px 10px; border-radius: 12px; cursor: pointer;
-  display: grid; grid-template-columns: 12px 1fr auto; gap: 10px; align-items: center; text-align: left;
+  display: grid; grid-template-columns: 20px 1fr auto; gap: 12px; align-items: center; text-align: left; white-space: nowrap;
   font-size: 13.5px; font-weight: 500; color: var(--muted); transition: color .2s;
 }
 .sections button:hover { color: var(--ink); }
 .sections button[aria-pressed="true"] { color: var(--ink); font-weight: 600; }
 .sections .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--ink)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--ink)) 18%, transparent); }
+.sections .ico { width: 20px; height: 20px; fill: none; stroke: var(--c, var(--ink)); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .75; transition: opacity .2s, filter .2s; }
+.sections button:hover .ico, .sections button[aria-pressed="true"] .ico { opacity: 1; }
+.sections button[aria-pressed="true"] .ico { filter: drop-shadow(0 0 6px var(--c, var(--accent))); }
 .sections button[aria-pressed="true"] .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--ink)) 30%, transparent), 0 0 12px var(--c, var(--accent)); }
 .sections kbd { font-family: var(--f-mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; opacity: .8; }
 .nav-ind {
@@ -87,6 +90,24 @@ code { font-family: var(--f-mono); font-size: 0.92em; }
   background: var(--chip-on); border: 1px solid var(--glass-line);
   box-shadow: inset 3px 0 0 var(--c, var(--accent)), 0 4px 14px rgba(0, 0, 0, 0.08);
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1), box-shadow .3s;
+}
+
+/* ---------- Collapsed menu strip (desktop) ----------
+   The logo and title sit top left; the section menu below is a slim icon strip
+   that opens over the scene while hovered or focused. */
+@media (min-width: 901px) {
+  .rail.left { width: auto; gap: 10px; pointer-events: none; }
+  .rail.left > * { pointer-events: auto; }
+  .brand { align-self: flex-start; padding: 8px 14px 8px 10px; gap: 10px; border-radius: 14px; }
+  .brand .mark { width: 24px; height: 26px; }
+  .brand h1 { font-size: 15px; }
+  .brand p { display: none; }
+  .sections { width: var(--rail-w); overflow: hidden; transition: width .35s cubic-bezier(.2, .8, .2, 1), box-shadow .35s; }
+  .sections button { grid-template-columns: 20px 1fr auto; padding: 9px 10px; }
+  .sections .lbl, .sections kbd { opacity: 0; transition: opacity .2s; }
+  .sections:hover, .sections:focus-within { width: var(--left-w); }
+  .sections:hover .lbl, .sections:hover kbd, .sections:focus-within .lbl, .sections:focus-within kbd { opacity: 1; transition-delay: .08s; }
+  .sections:hover kbd, .sections:focus-within kbd { opacity: .8; }
 }
 
 /* ---------- Toolbar ---------- */
@@ -312,7 +333,7 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
 /* ---------- Narrower screens ---------- */
 @media (max-width: 1180px) { :root { --left-w: 210px; --right-w: 290px; } }
 /* Short windows: keep the dock clear of the navigation */
-@media (max-height: 700px) and (min-width: 901px) { .dock { left: calc(var(--left-w) + 2 * var(--gap)); } .sections button { padding: 6px 10px; } }
+@media (max-height: 700px) and (min-width: 901px) { .dock { left: calc(var(--rail-w) + 2 * var(--gap)); } .sections button { padding: 6px 10px; } }
 @media (max-width: 900px) {
   body { overflow: auto; }
   .app { position: static; display: flex; flex-direction: column; gap: 12px; padding: 0 0 24px; }
@@ -326,7 +347,7 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
   .dock.stock { grid-template-columns: none; }
   .detail { order: 5; margin: 0 16px; overflow: visible; }
   .sections { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
-  .sections button { grid-template-columns: 10px auto; white-space: nowrap; flex: 0 0 auto; }
+  .sections button { grid-template-columns: 20px auto; white-space: nowrap; flex: 0 0 auto; }
   .sections kbd { display: none; }
   .nav-ind { display: none; }
   .sections button[aria-pressed="true"] { background: var(--chip-on); }

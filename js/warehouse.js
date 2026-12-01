@@ -727,6 +727,22 @@ function build() {
   const floorMat = std(css("--floor"), { map: floorTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
   const floor = new T.Mesh(new T.PlaneGeometry(BW, BD), floorMat);
   floor.rotation.x = -PI / 2; floor.position.set(BW / 2, 0, -BD / 2); floor.receiveShadow = true; world.add(floor);
+  // Site ground: a faint grid that runs to the screen edges and fades into the background,
+  // so the scene sits behind the glass panels instead of floating on a flat colour.
+  const groundMat = new T.ShaderMaterial({
+    uniforms: { uBase: { value: new T.Color() }, uLine: { value: new T.Color() }, uBg: { value: new T.Color() }, uOff: { value: new T.Vector2(BW / 2, BD / 2) }, uR: { value: new T.Vector2(Math.max(BW, BD) * 0.55, Math.max(BW, BD) * 2.4) } },
+    vertexShader: "varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader: `uniform vec3 uBase, uLine, uBg; uniform vec2 uOff, uR; varying vec2 vP;
+      float grid(vec2 p, float s, float w){ vec2 g = abs(fract(p / s - 0.5) - 0.5) * s / fwidth(p); return 1.0 - min(min(g.x, g.y) / w, 1.0); }
+      void main(){ vec2 p = vP + uOff;
+        float l = max(grid(p, 4.0, 1.0) * 0.28, grid(p, 20.0, 1.3) * 0.75);
+        vec3 c = mix(uBase, uLine, l);
+        c = mix(c, uBg, smoothstep(uR.x, uR.y, length(vP)));
+        gl_FragColor = vec4(c, 1.0); }`,
+    depthWrite: true, polygonOffset: true, polygonOffsetFactor: 8, polygonOffsetUnits: 8
+  });
+  const groundMesh = new T.Mesh(new T.PlaneGeometry(1600, 1600), groundMat);
+  groundMesh.rotation.x = -PI / 2; groundMesh.position.set(BW / 2, -0.1, -BD / 2); world.add(groundMesh);
   const wallMat = std(css("--wall"), { roughness: 0.9 }), wh = C.site.wallHeight, t = 0.3;
   const wall = (w, h, d, x, y, z) => { const m = bx(w, h, d, wallMat, x, y, z); m.receiveShadow = true; world.add(m); };
   wall(BW + t * 2, wh, t, BW / 2, wh / 2, -BD - t / 2);            // north
@@ -785,11 +801,11 @@ function build() {
   Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
   sun.position.set(-BW * 0.25, 90, BD * 0.6); sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
   renderer.shadowMap.needsUpdate = true;
-  return { floorMat, wallMat };
+  return { groundMat, floorMat, wallMat };
 }
 
 /* ---------- Framing: eagle-eye view from the south side, angled down ---------- */
-const EL = 50 * PI / 180, AZ = -12 * PI / 180;
+const EL = 57 * PI / 180, AZ = -12 * PI / 180;   // fairly top-down oblique view
 const ALL = { x0: -BW / 2, x1: BW / 2, z0: -BD / 2, z1: BD / 2, zoom: 0.95 };   // zoom < 1 frames the whole site a little closer
 /* The glass panels cover the edges of the canvas, so framing uses the free area between them. */
 let inset = { l: 0, r: 0, b: 0 };
@@ -807,7 +823,8 @@ function hudInsets() {
   // Measured from layout sizes, not live rectangles, so a panel mid-transition can't skew the framing.
   // Storage sections frame their area in the space left of the half-width pop-out, above the stock cards.
   const st = viewport.getBoundingClientRect(), L = document.getElementById("rail").getBoundingClientRect(), gap = 16;
-  const l = Math.max(0, L.right - st.left);
+  // The menu strip expands over the scene on hover, so frame against its collapsed width.
+  const l = getComputedStyle(document.getElementById("rail")).position === "absolute" ? parseFloat(css("--rail-w")) + gap : Math.max(0, L.right - st.left);
   // Hanging storage frames its area left of the half-width pop-out; Storage zooms in as usual and the pop-out covers it.
   if (current === "hangstore") return { l, r: Math.round(viewport.clientWidth / 2) + gap, b: sd.offsetHeight + gap };
   if (current === "storage") return { l, r: parseFloat(css("--right-w")) + 2 * gap, b: sd.offsetHeight + gap };
@@ -828,7 +845,7 @@ function viewFor(b) {
    "Free camera" hands it back to orbit controls. */
 let tween = null, freeCam = false;
 const base = { pos: new T.Vector3(), target: new T.Vector3() };
-const par = { x: 0, y: 0, tx: 0, ty: 0 }, PAR_AZ = 0.045, PAR_EL = 0.03;   // radians at the screen edge (~2.5° and ~1.7°)
+const par = { x: 0, y: 0, tx: 0, ty: 0 }, PAR_AZ = 0.06, PAR_EL = 0.04;   // radians at the screen edge (~3.4° and ~2.3°)
 const _sph = new T.Spherical(), _off = new T.Vector3();
 function applyCam() {
   if (freeCam) { camera.position.copy(base.pos); controls.target.copy(base.target); controls.update(); return; }
@@ -900,8 +917,19 @@ function setHoverZone(id) {
 /* ---------- UI ---------- */
 const dockEl = document.getElementById("dock"), sectionsEl = document.getElementById("sections"), panel = document.getElementById("panel"), labelsEl = document.getElementById("labels"), tip = document.getElementById("tip");
 const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+/* Line icons for the collapsed menu strip. */
+const NAV_ICON = {
+  all: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
+  inbound: '<path d="M3 12h11M10 8l4 4-4 4"/><path d="M17 4h2.5A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5H17"/>',
+  conveyor: '<rect x="2.5" y="8" width="19" height="8" rx="4"/><circle cx="6.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="17.5" cy="12" r="1.3"/>',
+  manual: '<path d="M3 10h18M5 10v9M19 10v9"/><rect x="8" y="5" width="8" height="5" rx="1"/>',
+  hanging: '<path d="M12 7a2 2 0 1 1 2-2"/><path d="M12 7v1.5L3.5 15a1.2 1.2 0 0 0 .8 2h15.4a1.2 1.2 0 0 0 .8-2L12 8.5"/>',
+  hangstore: '<path d="M3 5h18M3 12h18"/><path d="M6 5v4M9.5 5v4M13 5v4M16.5 5v4M6 12v5M9.5 12v5M13 12v5M16.5 12v5"/>',
+  storage: '<path d="M4 3v18M20 3v18M4 9h16M4 15h16"/><rect x="7" y="5" width="4" height="4"/><rect x="13" y="11" width="4" height="4"/>',
+  despatch: '<path d="M2.5 6.5h11v9h-11zM13.5 9.5h4l3 3v3h-7"/><circle cx="6.5" cy="17.5" r="1.7"/><circle cx="17" cy="17.5" r="1.7"/>'
+};
 function renderSections() {
-  const btn = (id, name, color, key) => `<button data-id="${id}" aria-pressed="false" title="Shortcut: ${key}" style="--c:${color || "var(--accent)"}"><span class="dot"></span><span>${name}</span><kbd>${key}</kbd></button>`;
+  const btn = (id, name, color, key) => `<button data-id="${id}" aria-pressed="false" title="${name} (key ${key})" aria-label="${name}" style="--c:${color || "var(--accent)"}"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">${NAV_ICON[id]}</svg><span class="lbl">${name}</span><kbd>${key}</kbd></button>`;
   sectionsEl.innerHTML = `<span class="nav-ind" aria-hidden="true"></span>` + btn("all", "View all", null, "0") + ZONES.map(z => btn(z.id, z.name, z.color, z.key)).join("");
   sectionsEl.addEventListener("click", e => { const b = e.target.closest("button"); if (b) setFocus(b.dataset.id); });
 }
@@ -1367,12 +1395,17 @@ let pending = null;
 renderer.domElement.addEventListener("pointermove", e => {
   if (e.pointerType !== "mouse") return;
   if (!e.buttons) pending = [e.clientX, e.clientY];
-  const r = renderer.domElement.getBoundingClientRect();
-  par.tx = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width) * 2 - 1));
-  par.ty = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height) * 2 - 1));
   invalidate();
 });
-renderer.domElement.addEventListener("pointerleave", () => { pending = null; setHover(-1); setHoverZone(null); par.tx = par.ty = 0; invalidate(); });
+// The camera drifts with the pointer anywhere on the page, including over the glass panels.
+addEventListener("pointermove", e => {
+  if (e.pointerType !== "mouse" || reduceMotion) return;
+  par.tx = Math.max(-1, Math.min(1, (e.clientX / innerWidth) * 2 - 1));
+  par.ty = Math.max(-1, Math.min(1, (e.clientY / innerHeight) * 2 - 1));
+  invalidate();
+});
+document.documentElement.addEventListener("pointerleave", () => { par.tx = par.ty = 0; invalidate(); });
+renderer.domElement.addEventListener("pointerleave", () => { pending = null; setHover(-1); setHoverZone(null); invalidate(); });
 let downAt = null;
 renderer.domElement.addEventListener("pointerdown", e => { downAt = [e.clientX, e.clientY]; });
 renderer.domElement.addEventListener("pointerup", e => {
@@ -1391,6 +1424,7 @@ function applyTheme() {
   const col = n => { const c = new T.Color(css(n)); return isDark() ? c.convertSRGBToLinear().multiplyScalar(1.6) : c; };
   scene.background = col("--scene");
   greyCol.copy(col("--dim"));
+  if (shell) { const u = shell.groundMat.uniforms; u.uBg.value.copy(scene.background); u.uBase.value.set(css("--ground")); u.uLine.value.set(css("--grid")); }
   if (shell) { shell.floorMat.color.copy(col("--floor")); shell.wallMat.color.copy(col("--wall")); }
   if (shell) recolour();
   dispatchEvent(new CustomEvent("asc-map-theme"));
