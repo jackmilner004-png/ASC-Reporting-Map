@@ -55,3 +55,5 @@ The zone arrangement follows Jack's remap: all bay doors on the west wall (inbou
 | `js/warehouse.js` | Site elements (benches, chutes, curves, incline, roller conveyor, racking, rails, dock doors), zone layout and the viewer |
 
 Cache busting: `index.html` loads the CSS and scripts with a `?v=` version so browsers fetch fresh copies after each change. Bump it when you edit those files (any new value works).
+
+Smart insights (right column, under the section overview) are worked out from the data: cages receipted but not inducted after 8 hours, benches grading 60%+ as C or sending 25%+ for investigation, slow or idle benches, despatch pallets left behind when their route was collected (`collections` in `js/sample-data.js`), pallets aged over 7 hours, full lanes, storage pallets over 90 days and Jobber plus dropship pallets near the 100 limit. Tick marks an alert actioned (struck through), Escalate flags it, and clicking it jumps to the item. Ticks and escalations are saved in the viewer's browser only for now.

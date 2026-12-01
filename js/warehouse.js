@@ -1450,6 +1450,125 @@ function applyOffset() {
   camera.updateProjectionMatrix();
 }
 
+/* ---------- Smart insights ----------
+   Alerts worked out from the data: cages receipted but not inducted, benches grading
+   everything C or sending it for investigation, and despatch pallets that are aged or
+   were left behind when their route was collected. Tick to mark actioned, or escalate.
+   Their state is kept in this browser only (localStorage) until a real feed takes over. */
+const insEl = document.getElementById("ins-list"), insN = document.getElementById("ins-n");
+const INS_KEY = "asc-map-insights";
+let insState = {}, insFilter = "open", INSIGHTS = [];
+try { insState = JSON.parse(localStorage.getItem(INS_KEY) || "{}") || {}; } catch (e) { insState = {}; }
+const saveIns = () => { try { localStorage.setItem(INS_KEY, JSON.stringify(insState)); } catch (e) {} };
+const hoursAgo = t => (new Date(DATA.asOf || Date.now()) - new Date(t)) / 36e5;
+const hm2 = h => h >= 1 ? `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).padStart(2, "0")}m` : `${Math.round(h * 60)}m`;
+const hhmm = t => esc(fmtTime(t).split(", ").pop());
+function buildInsights() {
+  const out = [], idx = new Map();
+  hoverables.forEach((h, i) => { if (h.rec && (h.rec.id || h.rec.bench)) idx.set(h.kind === "bench" ? "B" + h.rec.bench : h.rec.id, i); });
+  const add = o => out.push({ ...o, at: o.ref != null ? idx.get(o.ref) : undefined });
+  // Inbound: cages receipted but still waiting to go onto the conveyor
+  const CAGE_H = 8;
+  const old = DATA.inboundCages.map(c => [c, hoursAgo(c.deliveredAt)]).filter(([, h]) => h > CAGE_H).sort((a, b) => b[1] - a[1]);
+  old.slice(0, 3).forEach(([c, h]) => add({ id: "cage-" + c.id, sev: "high", area: "inbound", ref: c.id, t: c.deliveredAt,
+    title: `Cage ${c.id} not processed`, msg: `Receipted ${hhmm(c.deliveredAt)} off ${esc(c.trailer || "trailer")} at door D${c.door}, still not inducted onto the conveyor after ${hm2(h)}.` }));
+  if (old.length > 3) add({ id: "cage-more", sev: "med", area: "inbound", ref: old[3][0].id, t: old[3][0].deliveredAt,
+    title: `${old.length - 3} more cages waiting over ${CAGE_H}h`, msg: `Receipted between ${hhmm(old[old.length - 1][0].deliveredAt)} and ${hhmm(old[3][0].deliveredAt)} and not yet on the conveyor.` });
+  // Benches: grading nearly everything C, or sending a large share for investigation
+  for (const b of DATA.benchOutput) {
+    const g = b.grades || {}, tot = sum(g); if (tot < 50) continue;
+    const c = (+g.C || 0) / tot, inv = (+b.investigate || 0) / Math.max(1, b.units || tot);
+    if (c >= 0.6) add({ id: "bench-c-" + b.bench, sev: "high", area: "conveyor", ref: "B" + b.bench, t: b.lastItemAt,
+      title: `Bench ${b.bench} grading ${Math.round(c * 100)}% as C`, msg: `${n0(g.C)} of ${n0(tot)} units graded C today${b.operator ? " by " + esc(b.operator) : ""}. Site average is ${pct(INS_AVG_C, 1)}. Check grading.` });
+    if (inv >= 0.25) add({ id: "bench-inv-" + b.bench, sev: "med", area: "conveyor", ref: "B" + b.bench, t: b.lastItemAt,
+      title: `Bench ${b.bench} sending ${Math.round(inv * 100)}% for investigation`, msg: `${n0(b.investigate)} of ${n0(b.units)} units sent for further investigation today${b.operator ? " by " + esc(b.operator) : ""}.` });
+  }
+  // Despatch: pallets left behind when their route was collected
+  const left = new Set();
+  for (const col of DATA.collections || []) {
+    const behind = DATA.despatchPallets.filter(p => p.route === col.route && new Date(p.builtAt) < new Date(col.collectedAt));
+    if (!behind.length) continue;
+    behind.forEach(p => left.add(p.id));
+    behind.sort((a, b) => a.builtAt.localeCompare(b.builtAt));
+    add({ id: "left-" + col.trailer, sev: "high", area: "despatch", ref: behind[0].id, t: col.collectedAt,
+      title: `${behind.length} pallet${behind.length > 1 ? "s" : ""} missed ${esc(col.route)} collection`, msg: `${esc(col.trailer)} collected ${col.pallets} pallets at ${hhmm(col.collectedAt)}, but ${behind.slice(0, 3).map(p => `${p.id} (lane ${p.lane})`).join(", ")}${behind.length > 3 ? " and others" : ""} built before then are still in the lanes.` });
+  }
+  // Despatch: aged pallets still waiting in the lanes
+  const AGED_H = 7;
+  DATA.despatchPallets.filter(p => !left.has(p.id)).map(p => [p, hoursAgo(p.builtAt)]).filter(([, h]) => h > AGED_H).sort((a, b) => b[1] - a[1]).slice(0, 4)
+    .forEach(([p, h]) => add({ id: "aged-" + p.id, sev: "med", area: "despatch", ref: p.id, t: p.builtAt,
+      title: `Pallet ${p.id} aged ${hm2(h)}`, msg: `Built ${hhmm(p.builtAt)} for ${esc(p.route)}, still in lane ${p.lane} waiting for collection.` }));
+  // Benches: running slow, or idle on a break for a long time
+  const packing = DATA.benchOutput.filter(b => b.status === "Packing" && b.unitsPerHour > 0);
+  const avgUph = packing.reduce((a, b) => a + b.unitsPerHour, 0) / Math.max(1, packing.length);
+  packing.filter(b => b.unitsPerHour < avgUph * 0.6).sort((a, b) => a.unitsPerHour - b.unitsPerHour).slice(0, 2)
+    .forEach(b => add({ id: "bench-slow-" + b.bench, sev: "info", area: "conveyor", ref: "B" + b.bench, t: b.lastItemAt,
+      title: `Bench ${b.bench} running slow`, msg: `${b.unitsPerHour} units an hour against a floor average of ${Math.round(avgUph)}${b.operator ? ". Operator " + esc(b.operator) : ""}.` }));
+  DATA.benchOutput.filter(b => b.status === "On break" && b.lastItemAt && hoursAgo(b.lastItemAt) > 0.75).sort((a, b) => a.lastItemAt.localeCompare(b.lastItemAt)).slice(0, 2)
+    .forEach(b => add({ id: "bench-idle-" + b.bench, sev: "info", area: "conveyor", ref: "B" + b.bench, t: b.lastItemAt,
+      title: `Bench ${b.bench} idle ${hm2(hoursAgo(b.lastItemAt))}`, msg: `On break since its last item at ${hhmm(b.lastItemAt)}. Its chute may be backing up.` }));
+  // Despatch: lanes that are full or nearly full
+  const perLane = {}; for (const p of DATA.despatchPallets) perLane[p.lane] = (perLane[p.lane] || 0) + 1;
+  Object.entries(perLane).filter(([, n]) => n >= DS.palletsPerLine - 1).sort((a, b) => b[1] - a[1]).slice(0, 2).forEach(([lane, n]) => {
+    const p = DATA.despatchPallets.find(x => String(x.lane) === lane);
+    add({ id: "lane-full-" + lane, sev: n >= DS.palletsPerLine ? "med" : "info", area: "despatch", ref: p.id, t: null,
+      title: `Lane ${lane} ${n >= DS.palletsPerLine ? "full" : "nearly full"}`, msg: `${n} of ${DS.palletsPerLine} pallet spaces used for ${esc(p.route)}. Book a collection or open another lane.` });
+  });
+  // Storage: aged stock and capacity
+  const rp = (DATA.stock.racking || {}).pallets || [];
+  const agedS = rp.filter(p => daysIn(p.scannedAt) > 90);
+  if (agedS.length) add({ id: "stock-aged", sev: "info", area: "storage", ref: null, t: null, go: () => goStock("storage", ""),
+    title: `${agedS.length} storage pallets over 90 days`, msg: `${agedS.filter(p => p.type === "jobber").length} Jobber, ${agedS.filter(p => p.type === "dropship").length} dropship and ${agedS.filter(p => p.type === "consumables").length} consumables pallets have sat in location for more than 90 days. Review for clearance or return to vendor.` });
+  const jd = rp.filter(p => p.type !== "consumables").length;
+  if (jd >= 90) add({ id: "stock-cap", sev: jd >= 100 ? "high" : "med", area: "storage", ref: null, t: null, go: () => goStock("storage", ""),
+    title: `Jobber and dropship at ${jd} of 100 pallets`, msg: `Close to the agreed limit for red and pink tote pallets. Plan a Jobber collection or vendor returns.` });
+  const rank = { high: 0, med: 1, info: 2 };
+  return out.sort((a, b) => rank[a.sev] - rank[b.sev] || String(a.t).localeCompare(String(b.t)));
+}
+let INS_AVG_C = 0;
+function renderInsights() {
+  const st = id => insState[id] || {};
+  const list = INSIGHTS.filter(a => insFilter === "all" || !st(a.id).done);
+  const open = INSIGHTS.filter(a => !st(a.id).done).length;
+  insN.textContent = open ? `${open} open` : "All clear";
+  insN.classList.toggle("ok", !open);
+  insEl.innerHTML = list.map((a, j) => {
+    const s = st(a.id);
+    return `<li class="ins ${a.sev}${s.done ? " done" : ""}${s.esc ? " esc" : ""}" data-id="${a.id}" style="--j:${j}">
+      <button class="ins-tick" data-act="done" aria-pressed="${!!s.done}" title="${s.done ? "Mark as open" : "Mark as actioned"}" aria-label="${s.done ? "Mark as open" : "Mark as actioned"}"><svg viewBox="0 0 16 16" width="12" height="12" aria-hidden="true"><path d="M3.5 8.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <div class="ins-b" role="button" tabindex="0" data-act="go" title="Show on the map">
+        <div class="ins-t"><span class="ins-dot"></span><b>${a.title}</b>${s.esc ? `<span class="ins-tag">Escalated</span>` : ""}</div>
+        <p>${a.msg}</p>
+        <div class="ins-m"><span>${Z[a.area].name}${a.t ? " · " + hhmm(a.t) : ""}${s.done ? ` · actioned ${esc(s.done)}` : ""}${s.esc ? ` · escalated ${esc(s.esc)}` : ""}</span>
+          <button class="btn ins-esc" data-act="esc" aria-pressed="${!!s.esc}" title="${s.esc ? "Remove escalation" : "Escalate to a manager"}">${s.esc ? "Escalated" : "Escalate"}</button></div>
+      </div></li>`;
+  }).join("") || `<li class="ins-empty">${INSIGHTS.length ? "Everything here has been actioned. Pick All to see it." : "No alerts right now."}</li>`;
+}
+function wireInsights() {
+  const g = { A: 0, B: 0, C: 0 }; for (const b of DATA.benchOutput) for (const k in g) g[k] += +(b.grades || {})[k] || 0;
+  INS_AVG_C = g.C / Math.max(1, sum(g));
+  INSIGHTS = buildInsights();
+  renderInsights();
+  const now = () => new Date().toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" });
+  const act = (li, what) => {
+    const a = INSIGHTS.find(x => x.id === li.dataset.id); if (!a) return;
+    const s = insState[a.id] = insState[a.id] || {};
+    if (what === "done") s.done = s.done ? null : now();
+    else if (what === "esc") s.esc = s.esc ? null : now();
+    else if (what === "go") { if (a.go) a.go(); else if (a.at != null) goItem(a.at); else setFocus(a.area); return; }
+    if (!s.done && !s.esc) delete insState[a.id];
+    saveIns();
+    if (what === "done" && s.done && insFilter === "open") { li.classList.add("done", "leaving"); setTimeout(renderInsights, 900); }
+    else renderInsights();
+  };
+  insEl.addEventListener("click", e => { const b = e.target.closest("[data-act]"), li = e.target.closest("li.ins"); if (b && li) act(li, b.dataset.act); });
+  insEl.addEventListener("keydown", e => { const b = e.target.closest(".ins-b"); if (b && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); act(b.closest("li.ins"), "go"); } });
+  document.querySelector(".ins-f").addEventListener("click", e => {
+    const c = e.target.closest(".chip"); if (!c) return;
+    insFilter = c.dataset.f; document.querySelectorAll(".ins-f .chip").forEach(x => x.setAttribute("aria-pressed", String(x === c))); renderInsights();
+  });
+}
+
 /* ---------- Search ----------
    One box for sections, headline stats, routes, vendors, SKUs, trailers and every tracked ID.
    Picking a result opens its section and then the item card, chart or filtered stock table. */
@@ -1570,6 +1689,7 @@ requestAnimationFrame(() => {
   renderDock();
   hoverables.forEach((h, i) => { if (h.kind === "stock" || h.kind === "garment") HOVER_BY_REF.set(h.rec.id, i); });
   wireSearch();
+  wireInsights();
   panel.addEventListener("click", e => {
     const k = e.target.closest(".cbox, .scard"); if (!k) return;
     const part = e.target.closest(".cols span, ul.bars li, .seg-bar span");

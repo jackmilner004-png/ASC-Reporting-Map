@@ -117,6 +117,47 @@ code { font-family: var(--f-mono); font-size: 0.92em; }
   .sections:hover kbd, .sections:focus-within kbd { opacity: .8; }
 }
 
+/* ---------- Right column: overview on top, Smart insights below ---------- */
+.rail.right { gap: 10px; }
+.rail.right .detail { flex: 1 1 54%; }
+.insights { flex: 1 1 46%; min-height: 220px; display: flex; flex-direction: column; padding: 14px 10px 8px 16px; }
+.app.wide .insights, .app.mini .insights { display: none; }
+.ins-h { display: flex; align-items: center; gap: 8px; padding-right: 6px; margin-bottom: 8px; }
+.ins-h h3 { margin: 0; text-transform: none; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; font-family: var(--f-display); font-weight: 800; font-size: 15px; letter-spacing: -0.01em; }
+.ins-n { white-space: nowrap; font-family: var(--f-mono); font-size: 10.5px; padding: 1px 7px; border-radius: 99px; color: #fff; background: var(--main); }
+.ins-n.ok { background: var(--chip-on); color: var(--muted); }
+.ins-f { margin-left: auto; display: flex; gap: 2px; }
+.insights .ins-f .chip { font-size: 11px; padding: 2px 9px; }
+.ins-list { list-style: none; margin: 0; padding: 0 6px 4px 0; overflow-y: auto; flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 6px; scrollbar-width: thin; }
+.ins { display: grid; grid-template-columns: 20px 1fr; gap: 0 10px; padding: 10px 10px 9px; border-radius: 12px; background: var(--chip); border: 1px solid var(--line);
+  animation: fadeIn .4s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(var(--j, 0) * 35ms); transition: opacity .4s, transform .4s, border-color .25s; }
+.ins:hover { border-color: color-mix(in srgb, var(--main-hi) 45%, transparent); }
+.ins-tick { width: 20px; height: 20px; margin-top: 1px; border-radius: 6px; border: 1.5px solid var(--muted); background: none; color: transparent; display: grid; place-items: center; cursor: pointer; padding: 0; transition: background .2s, border-color .2s, color .2s; }
+.ins-tick:hover { border-color: var(--main-hi); }
+.ins-tick[aria-pressed="true"] { background: var(--main); border-color: var(--main); color: #fff; }
+.ins-b { min-width: 0; cursor: pointer; }
+.ins-t { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
+.ins-t b { font-weight: 600; color: var(--ink); text-decoration-thickness: 1.5px; }
+.ins-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--main-hi); }
+.ins.high .ins-dot { background: #f0566b; box-shadow: 0 0 8px #f0566b; }
+.ins.med .ins-dot { background: #f2a93b; }
+.ins p { margin: 3px 0 0; font-size: 11.8px; line-height: 1.4; color: var(--muted); }
+.ins-m { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 5px; font-family: var(--f-mono); font-size: 10px; color: var(--muted); opacity: .8; }
+.ins-tag { font-family: var(--f-mono); font-size: 9.5px; text-transform: uppercase; letter-spacing: .05em; padding: 1px 6px; border-radius: 99px; color: #fff; background: #d6435a; }
+.ins-esc { flex: none; font-family: var(--f-body); font-size: 11px; padding: 1px 9px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); }
+.ins-esc[aria-pressed="true"] { color: #f0566b; border-color: color-mix(in srgb, #f0566b 50%, transparent); background: color-mix(in srgb, #f0566b 10%, transparent); }
+.ins.esc { border-color: color-mix(in srgb, #f0566b 40%, transparent); }
+.ins.done .ins-t b, .ins.done p { text-decoration: line-through; color: var(--muted); }
+.ins.done .ins-esc { display: none; }
+.ins.done { opacity: .6; }
+.ins.done .ins-dot { background: var(--muted); box-shadow: none; }
+.ins.leaving { opacity: 0; transform: translateX(12px); transition-delay: .45s; }
+.ins-empty { color: var(--muted); font-size: 12.5px; padding: 10px 4px; }
+/* Overview tiles in the reference style: label on top, larger figure */
+.rail.right .detail .stat { display: flex; flex-direction: column-reverse; gap: 2px; padding: 10px 12px; }
+.rail.right .detail .stat b { font-family: var(--f-display); font-weight: 800; font-size: 22px; }
+.rail.right .detail .stat span { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+
 /* ---------- Search (top bar, beside the title) ---------- */
 /* Centred in the gap between the title (ends ~210px) and the right panel */
 .search { --brand-r: 210px; --pane-l: calc(100% - var(--right-w) - var(--gap)); position: absolute; z-index: 6; top: var(--gap);
@@ -396,6 +437,7 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
   .rail.left { order: 1; padding: 12px 16px 0; gap: 10px; }
   .rail.right { display: contents; }
   .toolbar { order: 3; margin: 0 16px; }
+  .insights { order: 6; margin: 0 16px; max-height: 70vh; }
   .search { position: relative; order: 1; top: auto; left: auto; transform: none; width: auto; margin: 0 16px; }
   .dock { order: 4; padding: 2px 16px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(230px, 80%); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 16px; }
   .dock .kpi { scroll-snap-align: start; }
