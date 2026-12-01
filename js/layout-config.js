@@ -55,8 +55,7 @@ window.ASC_LAYOUT = {
 
   storage: {
     guess: false,           // pallet racking along the south wall, in back-to-back pairs of rows
-    rackRows: 10, bays: 10, // 10 rows x 10 bays x 5 levels x 2 positions = 1,000 pallet spaces
-                            // (Jack, 1 Dec: storage halved, west half only, same number of slots)
+    rackRows: 4, bays: 25,  // 4 rows x 25 bays x 5 levels x 2 positions = 1,000 pallet spaces
     beamLevels: [1.6, 3.2, 4.8, 6.4]   // beam heights; the floor is level L0
   },
 
