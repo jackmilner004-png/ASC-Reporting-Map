@@ -82,13 +82,14 @@ code { font-family: var(--f-mono); font-size: 0.92em; }
 .sections .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--c, var(--ink)); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--ink)) 18%, transparent); }
 /* Icons are muted grey; the active one (and the one under the pointer) takes its section colour. */
 .sections .ico { width: 20px; height: 20px; fill: none; stroke: var(--muted); stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; opacity: .8; transition: opacity .2s, filter .2s, stroke .2s; }
-.sections button:hover .ico, .sections button[aria-pressed="true"] .ico { opacity: 1; stroke: var(--c, var(--accent)); }
-.sections button[aria-pressed="true"] .ico { filter: drop-shadow(0 0 6px var(--c, var(--accent))); }
+.sections button:hover .ico { opacity: 1; stroke: var(--ink); }
+.sections button[aria-pressed="true"] .ico { opacity: 1; stroke: var(--main-hi); }
+.sections button[aria-pressed="true"] .ico { filter: drop-shadow(0 0 6px var(--main-hi)); }
 .sections button[aria-pressed="true"] .dot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--c, var(--ink)) 30%, transparent), 0 0 12px var(--c, var(--accent)); }
 .sections kbd { font-family: var(--f-mono); font-size: 10.5px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px; opacity: .8; }
 .nav-ind {
   position: absolute; left: 6px; right: 6px; top: 0; height: 0; border-radius: 12px; z-index: 0;
-  background: var(--chip-on); border: 1px solid var(--glass-line);
+  background: color-mix(in srgb, var(--main) 32%, var(--chip-on)); border: 1px solid var(--glass-line);
   box-shadow: inset 3px 0 0 var(--c, var(--accent)), 0 4px 14px rgba(0, 0, 0, 0.08);
   transition: transform .45s cubic-bezier(.2, .8, .2, 1), height .45s cubic-bezier(.2, .8, .2, 1), box-shadow .3s;
 }
@@ -135,6 +136,7 @@ h3 { margin: 0 0 6px; font-size: 11px; text-transform: uppercase; letter-spacing
 .stat b { display: block; font-family: var(--f-mono); font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
 .stat span { font-size: 12px; color: var(--muted); }
 .swatch { width: 9px; height: 9px; border-radius: 50%; display: inline-block; box-shadow: 0 0 8px currentColor; }
+.kicker .swatch { background: var(--main-hi) !important; color: var(--main-hi) !important; }
 .guess { font-family: var(--f-mono); font-size: 11px; padding: 6px 8px; border-radius: 8px; border: 1px dashed var(--accent-ink); color: var(--accent-ink); margin: 0; }
 .notes { color: var(--muted); font-size: 12.5px; margin: 0; }
 
@@ -214,9 +216,10 @@ table.stock .empty { text-align: center; color: var(--muted); padding: 18px; }
   transition: border-color .3s, box-shadow .3s, transform .3s;
 }
 .kpi:hover { transform: translateY(-2px); }
-.kpi.on { border-color: color-mix(in srgb, var(--c) 70%, transparent); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi), 0 0 0 1px color-mix(in srgb, var(--c) 40%, transparent), 0 0 28px color-mix(in srgb, var(--c) 28%, transparent); }
+.kpi.on { border-color: color-mix(in srgb, var(--main-hi) 70%, transparent); box-shadow: var(--glass-shadow), inset 0 1px 0 var(--glass-hi), 0 0 0 1px color-mix(in srgb, var(--main-hi) 40%, transparent), 0 0 28px color-mix(in srgb, var(--main) 35%, transparent); }
 .kpi .kh { display: flex; align-items: center; gap: 7px; font-size: 11px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); font-weight: 600; }
-.kpi .kh .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--c); box-shadow: 0 0 10px var(--c); }
+.kpi .kh .dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); transition: background .3s, box-shadow .3s; }
+.kpi.on .kh .dot { background: var(--main-hi); box-shadow: 0 0 10px var(--main-hi); }
 .kpi .kh .t { margin-left: auto; font-family: var(--f-mono); letter-spacing: 0; text-transform: none; font-weight: 500; }
 .kpi .big { font-family: var(--f-display); font-weight: 800; font-size: 32px; line-height: 1; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
 .kpi .sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
@@ -229,7 +232,8 @@ table.stock .empty { text-align: center; color: var(--muted); padding: 18px; }
 ul.bars li.sel .bn, ul.bars li.sel b, ul.rows li.sel { color: var(--ink); font-weight: 600; }
 ul.bars li.sel .bt span { filter: drop-shadow(0 0 5px var(--bar)); }
 .axis .read { color: var(--ink); font-weight: 600; }
-.zlabel.hot { border-color: var(--zc); box-shadow: 0 0 0 1px var(--zc), 0 0 18px color-mix(in srgb, var(--zc) 60%, transparent); transform-origin: bottom; }
+.zlabel.hot { border-color: var(--main-hi); box-shadow: 0 0 0 1px var(--main-hi), 0 0 18px color-mix(in srgb, var(--main-hi) 50%, transparent); transform-origin: bottom; }
+.zlabel.hot::before { background: var(--main-hi); }
 .cols { display: flex; align-items: flex-end; gap: 3px; height: 42px; margin-top: 2px; }
 /* Home cards: a little taller, with the charts growing to fill the card */
 .dock:not(.stock) .kpi { min-height: 232px; }
@@ -296,7 +300,12 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
   padding: 3px 10px 3px 8px; box-shadow: 0 4px 14px rgba(0, 0, 0, 0.14);
   pointer-events: auto; cursor: pointer; transition: opacity .25s; display: flex; align-items: center; gap: 6px;
 }
-.zlabel::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--zc, var(--accent)); box-shadow: 0 0 8px var(--zc, var(--accent)); }
+/* Labels are plain glass with a grey dot; the selected section's label turns dark blue. */
+.zlabel { transition: opacity .25s, background .3s, color .3s, border-color .3s, box-shadow .3s; }
+.zlabel::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); transition: background .3s, box-shadow .3s; }
+.zlabel.on { background: var(--main); color: #fff; border-color: color-mix(in srgb, var(--main-hi) 70%, transparent); box-shadow: 0 4px 18px color-mix(in srgb, var(--main) 55%, transparent), 0 0 0 1px color-mix(in srgb, var(--main-hi) 40%, transparent); }
+.zlabel.on::before { background: #fff; box-shadow: 0 0 8px var(--main-hi); }
+.zlabel.on .g { color: #cfe0ff; }
 .zlabel.dim { opacity: 0.3; }
 .zlabel .g { font-family: var(--f-mono); font-weight: 600; font-size: 10px; color: var(--accent-ink); text-transform: none; }
 

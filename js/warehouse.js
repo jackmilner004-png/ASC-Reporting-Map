@@ -906,6 +906,7 @@ function recolour() {
     z.glow.forEach(g => g.visible = hot || on);
     z.label.classList.toggle("dim", dim && !hot);
     z.label.classList.toggle("hot", hot);
+    z.label.classList.toggle("on", on);
   }
   invalidate();
 }
@@ -938,7 +939,7 @@ function moveNavInd() {
   const b = sectionsEl.querySelector('button[aria-pressed="true"]'), ind = sectionsEl.querySelector(".nav-ind");
   if (!b || !ind) return;
   ind.style.transform = `translateY(${b.offsetTop}px)`; ind.style.height = b.offsetHeight + "px";
-  ind.style.setProperty("--c", current === "all" ? "var(--accent)" : Z[current].color);
+  ind.style.setProperty("--c", "var(--main-hi)");
 }
 function renderPanel() {
   const guessNote = `<p class="guess">Placement is a first guess. Send the floor plan and this zone will be moved to match.</p>`;
