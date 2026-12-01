@@ -790,7 +790,7 @@ function build() {
 
 /* ---------- Framing: eagle-eye view from the south side, angled down ---------- */
 const EL = 50 * PI / 180, AZ = -12 * PI / 180;
-const ALL = { x0: -BW / 2, x1: BW / 2, z0: -BD / 2, z1: BD / 2 };
+const ALL = { x0: -BW / 2, x1: BW / 2, z0: -BD / 2, z1: BD / 2, zoom: 0.88 };   // zoom < 1 frames the whole site a little closer
 /* The glass panels cover the edges of the canvas, so framing uses the free area between them. */
 let inset = { l: 0, r: 0, b: 0 };
 const WIDE = new Set(["storage", "hangstore"]);       // sections whose detail panel opens wide
@@ -819,7 +819,7 @@ function viewFor(b) {
   const fw = Math.max(0.3, (vw - inset.l - inset.r) / vw), fh = Math.max(0.3, (vh - inset.b) / vh);
   const fov = camera.fov * PI / 180, tanV = Math.tan(fov / 2) * fh, tanH = Math.tan(fov / 2) * camera.aspect * fw;
   const halfV = (sz / 2) * Math.sin(EL) + 3 * Math.cos(EL), halfH = (sx / 2) * Math.cos(AZ) + (sz / 2) * Math.abs(Math.sin(AZ));
-  const dist = Math.max(halfV / tanV, halfH / tanH) * 1.1 + (sz / 2) * Math.cos(EL) * 0.35;
+  const dist = (Math.max(halfV / tanV, halfH / tanH) * 1.1 + (sz / 2) * Math.cos(EL) * 0.35) * (b.zoom || 1);
   const target = new T.Vector3(cx, 0, cz);
   const dir = new T.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL));
   return { target, pos: target.clone().addScaledVector(dir, dist) };

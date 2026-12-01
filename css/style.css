@@ -205,6 +205,11 @@ ul.bars li.sel .bt span { filter: drop-shadow(0 0 5px var(--bar)); }
 .axis .read { color: var(--ink); font-weight: 600; }
 .zlabel.hot { border-color: var(--zc); box-shadow: 0 0 0 1px var(--zc), 0 0 18px color-mix(in srgb, var(--zc) 60%, transparent); transform-origin: bottom; }
 .cols { display: flex; align-items: flex-end; gap: 3px; height: 42px; margin-top: 2px; }
+/* Home cards: a little taller, with the charts growing to fill the card */
+.dock:not(.stock) .kpi { min-height: 232px; }
+.dock:not(.stock) .kpi .cols { flex: 1 1 auto; height: auto; min-height: 42px; }
+.dock:not(.stock) .kpi > ul.bars { flex: 1 1 auto; align-content: space-between; }
+.dock:not(.stock) .kpi > .seg-bar { margin-top: auto; }
 .cols span { flex: 1; min-height: 2px; background: var(--c, var(--bar)); border-radius: 3px 3px 1px 1px; opacity: .85; transform-origin: bottom; animation: growY .8s cubic-bezier(.2, .8, .2, 1) both; animation-delay: calc(200ms + var(--j, 0) * 25ms); }
 .axis { display: flex; justify-content: space-between; font-family: var(--f-mono); font-size: 10px; color: var(--muted); }
 
