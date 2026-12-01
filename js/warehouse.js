@@ -452,13 +452,13 @@ const rackDepth = 1.1, rackB2B = 0.1, rackAisle = 3.2, rackWallAisle = 2.0;   //
 const rackPairs = Math.ceil(ST.rackRows / 2), bayW = 2.75;
 const margin = 1.5, gapX = 4, gapZ = 3;
 
-const midW0 = Math.max(convW, 20, ST.bays * bayW + 2);
+const midW0 = Math.max(convW, 20, 2 * (ST.bays * bayW + 2));   // racking fills the west half only
 const dims = {
   inbound:  { w: inApron + IN.cagesPerLane * inSlot + 1.5, d: Math.max(IN.lanes * inLane + 2, doorsIn * 5.5) },
   despatch: { w: dsApron + DS.palletsPerLine * dsSlot + 1.5, d: Math.max(DS.lines * dsLane + 2, doorsOut * 5.5) },
   hangProc: { w: midW0, d: 3 + HG.rails * 1.8 + 1 },
   conveyor: { w: convW, d: takeOff * 2 + 1.5 },
-  storage:  { w: midW0, d: rackWallAisle * 2 + rackPairs * (rackDepth * 2 + rackB2B) + (rackPairs - 1) * rackAisle },
+  storage:  { w: midW0 / 2, d: rackWallAisle * 2 + rackPairs * (rackDepth * 2 + rackB2B) + (rackPairs - 1) * rackAisle },
   hangStor: { w: HG.storageRailLength + 4, d: HG.storageRails * 1.1 + 2 },
   manual:   { w: MN.benchesPerRow * 2.5 + 6, d: MN.rows * 3.4 + 3 }
 };
@@ -474,7 +474,7 @@ const AREAS = {
   inbound:  R_(xW, westW, zN, dims.inbound.d),
   despatch: R_(xW, westW, zS - dims.despatch.d, dims.despatch.d),
   hangProc: R_(xM, midW, zN, dims.hangProc.d),
-  storage:  R_(xM, midW, zS - dims.storage.d, dims.storage.d),
+  storage:  R_(xM, midW / 2, zS - dims.storage.d, dims.storage.d),   // west half of the middle column
   hangStor: R_(xE, eastW, zN, dims.hangStor.d),
   manual:   R_(xE, eastW, zN + dims.hangStor.d + gapZ, zS - (zN + dims.hangStor.d + gapZ))
 };
@@ -712,7 +712,7 @@ const ZONE_TEXT = {   // kept to one or two lines in the panel
   manual: "Benches for oversized, damaged or hard-to-grade returns.",
   hanging: "Garment rails along the back wall with processing benches.",
   hangstore: "Dense garment rails. Each garment has an ID and a slot (HS-R03-S041).",
-  storage: "Racking for consumables, Jobber (red) and dropship (pink) tote pallets. Locations read row, bay, level, position (R03-B12-L2-A).",
+  storage: "Racking for consumables, Jobber (red) and dropship (pink) tote pallets. Locations read row, bay, level, position (R03-B07-L2-A).",
   despatch: `${DS.lines} despatch lanes off the west-wall doors, ${DS.totesPerPallet} totes per pallet.`
 };
 
