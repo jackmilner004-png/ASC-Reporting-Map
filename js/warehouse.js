@@ -758,19 +758,20 @@ function build() {
   }
   // aisle lines between the three columns
   for (const x of [xM - gapX / 2, xE - gapX / 2]) { const m = new T.Mesh(new T.PlaneGeometry(0.1, BD - 3), M.yellow); m.rotation.x = -PI / 2; m.position.set(x, 0.008, -BD / 2); world.add(m); }
-  // zone floor tints and outlines
+  // Area outlines are a faint neutral line; hovering or selecting an area gives it a blue outline and a mild blue wash.
+  const AREA_BLUE = "#4f86ff", AREA_EDGE = "#8e9cb8";
   for (const zdef of ZONES) {
     zdef.tints = []; zdef.lines = [];
     for (const r of rects[zdef.id]) {
       const w = r.x1 - r.x0, d = r.z1 - r.z0;
-      const tint = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: zdef.color, transparent: true, opacity: 0.16, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+      const tint = new T.Mesh(new T.PlaneGeometry(w, d), new T.MeshBasicMaterial({ color: AREA_BLUE, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
       // polygonOffset keeps the tint just behind painted aprons and lane lines, so they never fight for the same pixels
       tint.rotation.x = -PI / 2; tint.position.set(r.x0 + w / 2, 0.004, r.z0 + d / 2); tint.renderOrder = -1; world.add(tint);
       const pts = [[r.x0, r.z0], [r.x1, r.z0], [r.x1, r.z1], [r.x0, r.z1]].map(([a, b]) => new T.Vector3(a, 0.03, b));
-      const line = new T.LineLoop(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: zdef.color, transparent: true, opacity: 0.7 }));
+      const line = new T.LineLoop(new T.BufferGeometry().setFromPoints(pts), new T.LineBasicMaterial({ color: AREA_EDGE, transparent: true, opacity: 0.35 }));
       world.add(line); zdef.tints.push(tint); zdef.lines.push(line);
-      // Glowing outline shown when the area is hovered or focused: four thin strips in the zone colour
-      zdef.glowMat = zdef.glowMat || new T.MeshBasicMaterial({ color: zdef.color, transparent: true, opacity: 0, depthWrite: false });
+      // Glowing outline shown when the area is hovered or focused: four thin blue strips
+      zdef.glowMat = zdef.glowMat || new T.MeshBasicMaterial({ color: AREA_BLUE, transparent: true, opacity: 0, depthWrite: false });
       const t = 0.35, y = 0.06;
       for (const [sx, sz, cx, cz] of [[w + t, t, r.x0 + w / 2, r.z0], [w + t, t, r.x0 + w / 2, r.z1], [t, d + t, r.x0, r.z0 + d / 2], [t, d + t, r.x1, r.z0 + d / 2]]) {
         const g = new T.Mesh(new T.BoxGeometry(sx, 0.04, sz), zdef.glowMat); g.position.set(cx, y, cz); g.renderOrder = 2; g.visible = false; world.add(g);
@@ -900,9 +901,9 @@ function recolour() {
       if (dim) { m.color.copy(r.color).lerp(greyCol, hot ? 0.35 : r.map ? 0.65 : 0.8); if (r.emissive) m.emissive.setRGB(0, 0, 0); }
       else { m.color.copy(r.color); if (hot) m.color.multiplyScalar(1.18); if (r.emissive) m.emissive.copy(r.emissive); }
     }
-    z.tints.forEach(t => t.material.opacity = hot ? 0.42 : dim ? 0.04 : on ? 0.3 : 0.16);
-    z.lines.forEach(l => l.material.opacity = hot || !dim ? 1 : 0.15);
-    z.glowMat.opacity = hot ? 0.95 : on ? 0.6 : 0;
+    z.tints.forEach(t => t.material.opacity = hot ? 0.14 : on ? 0.1 : 0);
+    z.lines.forEach(l => l.material.opacity = hot || on ? 0 : dim ? 0.12 : 0.35);
+    z.glowMat.opacity = hot ? 0.9 : on ? 0.75 : 0;
     z.glow.forEach(g => g.visible = hot || on);
     z.label.classList.toggle("dim", dim && !hot);
     z.label.classList.toggle("hot", hot);
