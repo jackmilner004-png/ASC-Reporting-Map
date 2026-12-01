@@ -745,9 +745,10 @@ function build() {
   groundMesh.rotation.x = -PI / 2; groundMesh.position.set(BW / 2, -0.1, -BD / 2); world.add(groundMesh);
   const wallMat = std(css("--wall"), { roughness: 0.9 }), wh = C.site.wallHeight, t = 0.3;
   const wall = (w, h, d, x, y, z) => { const m = bx(w, h, d, wallMat, x, y, z); m.receiveShadow = true; world.add(m); };
-  wall(BW + t * 2, wh, t, BW / 2, wh / 2, -BD - t / 2);            // north
-  wall(t, wh, BD, BW + t / 2, wh / 2, -BD / 2);                     // east
-  wall(BW + t * 2, 1.2, t, BW / 2, 0.6, t / 2);                     // south, cut away so the view can see in
+  // The camera looks in from the back-right (north-east) corner, so those two walls are cut away low.
+  wall(BW + t * 2, 1.2, t, BW / 2, 0.6, -BD - t / 2);               // north, cut away so the view can see in
+  wall(t, 1.2, BD, BW + t / 2, 0.6, -BD / 2);                       // east, cut away
+  wall(BW + t * 2, wh, t, BW / 2, wh / 2, t / 2);                   // south
   // west wall with openings at the doors (header above each)
   const gaps = doorZ.map(z => [z - D.width / 2 - 0.3, z + D.width / 2 + 0.3]).sort((a, b) => a[0] - b[0]);
   let z = -BD;
@@ -799,13 +800,13 @@ function build() {
   }
   const e = Math.max(BW, BD) * 0.62;
   Object.assign(sun.shadow.camera, { left: -e, right: e, top: e, bottom: -e, near: 1, far: 400 }); sun.shadow.camera.updateProjectionMatrix();
-  sun.position.set(-BW * 0.25, 90, BD * 0.6); sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
+  sun.position.set(BW * 0.25, 90, -BD * 0.6);   // light from the camera side (back right) sun.target.position.set(0, 0, 0); sun.target.updateMatrixWorld();
   renderer.shadowMap.needsUpdate = true;
   return { groundMat, floorMat, wallMat };
 }
 
 /* ---------- Framing: eagle-eye view from the south side, angled down ---------- */
-const EL = 57 * PI / 180, AZ = -12 * PI / 180;   // fairly top-down oblique view
+const EL = 64 * PI / 180, AZ = 160 * PI / 180;   // from the back-right corner, a little off top-down
 const ALL = { x0: -BW / 2, x1: BW / 2, z0: -BD / 2, z1: BD / 2, zoom: 0.95 };   // zoom < 1 frames the whole site a little closer
 /* The glass panels cover the edges of the canvas, so framing uses the free area between them. */
 let inset = { l: 0, r: 0, b: 0 };
@@ -835,7 +836,7 @@ function viewFor(b) {
   const vw = Math.max(1, viewport.clientWidth), vh = Math.max(1, viewport.clientHeight);
   const fw = Math.max(0.3, (vw - inset.l - inset.r) / vw), fh = Math.max(0.3, (vh - inset.b) / vh);
   const fov = camera.fov * PI / 180, tanV = Math.tan(fov / 2) * fh, tanH = Math.tan(fov / 2) * camera.aspect * fw;
-  const halfV = (sz / 2) * Math.sin(EL) + 3 * Math.cos(EL), halfH = (sx / 2) * Math.cos(AZ) + (sz / 2) * Math.abs(Math.sin(AZ));
+  const halfV = ((sz / 2) * Math.abs(Math.cos(AZ)) + (sx / 2) * Math.abs(Math.sin(AZ))) * Math.sin(EL) + 3 * Math.cos(EL), halfH = (sx / 2) * Math.abs(Math.cos(AZ)) + (sz / 2) * Math.abs(Math.sin(AZ));
   const dist = (Math.max(halfV / tanV, halfH / tanH) * 1.1 + (sz / 2) * Math.cos(EL) * 0.35) * (b.zoom || 1);
   const target = new T.Vector3(cx, 0, cz);
   const dir = new T.Vector3(Math.sin(AZ) * Math.cos(EL), Math.sin(EL), Math.cos(AZ) * Math.cos(EL));
@@ -947,7 +948,7 @@ function renderPanel() {
     const sx = ZONE_STATS_EXTRA.storage || {};
     const totals = [["Bay doors", D.count], ["Despatch lines", DS.lines], ["Chutes", CV.chutes], ["Pack benches", CV.chutes * CV.benchesPerChute], ["Pallet spaces", sx.capacity || 0], ["Pallets stored", sx.used || 0]];
     panel.innerHTML = `<div><div class="kicker">Whole site</div><h2>${esc(C.site.name)}</h2>
-      <p class="blurb">Single floor, about ${Math.round(BW)} × ${Math.round(BD)} m. All bay doors are on the west wall, on the left of the view.</p></div>
+      <p class="blurb">Single floor, about ${Math.round(BW)} × ${Math.round(BD)} m. All bay doors are on the west wall, on the right of the view.</p></div>
       <div><h3>Headline counts</h3><div class="stats">${totals.map(([l, v]) => `<div class="stat"><b data-count="${v}">${v}</b><span>${l}</span></div>`).join("")}</div></div>
       <p class="notes">Pick a section on the left, or a card along the bottom. Hover or click a cage, pallet or pack bench for its details. Hover an area to light it up, click it to open that section. Keys 0–7 also switch section. Turn on Orbit to rotate, zoom and pan freely.</p>
       <p class="notes">Doors ${doorsIn > 1 ? "1–" + doorsIn : "1"} are shown as inbound and the rest as despatch. That split is a guess. All counts live in <code>js/layout-config.js</code>.</p>${dataNote}`;
