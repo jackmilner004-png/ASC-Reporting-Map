@@ -20,6 +20,7 @@ Opening the file straight from disk (`file://`) also works in most browsers.
 - A link can open a section directly, e.g. `index.html#conveyor`.
 - Hover an inbound roll cage or a despatch pallet: it lifts slightly and a short card shows where it came from or is going. Click it to pop it out and open the full card with every SKU. On a touch screen, tap.
 - Click a conveyor pack bench to see its output today, split by grade (A, B, C) and despatch route. The cards along the bottom show the whole day: inbound cages by hour, conveyor output by grade and by despatch route, and despatch pallets by hour. Click a card to jump to its section.
+- Search: the box beside the title (press / to jump to it) finds sections, headline stats, grades, routes, vendors, SKUs, trailer IDs, cage, pallet, tote and garment IDs, benches and storage locations. Picking a result opens that section and then the item card, the chart or the filtered stock table.
 - Layout: the map fills the screen with glass panels over it. Section navigation is on the left, the section detail is on the right, and today's numbers sit along the bottom. Dark mode uses a deep navy palette. On phones the panels stack under the map.
 
 ## Hover data

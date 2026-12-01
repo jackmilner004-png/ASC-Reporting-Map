@@ -34,6 +34,15 @@
     <nav class="sections glass" id="sections" aria-label="Sections"></nav>
   </aside>
 
+  <!-- Search: sections, stats, routes, vendors, SKUs, trailers and IDs -->
+  <div class="search glass" id="search" role="search">
+    <svg class="si" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4.5 4.5"/></svg>
+    <input type="search" id="search-q" placeholder="Search stats, vendors, SKUs, trailers, IDs…" autocomplete="off" spellcheck="false"
+      role="combobox" aria-expanded="false" aria-controls="search-list" aria-label="Search the dashboard">
+    <kbd>/</kbd>
+    <ul class="results glass" id="search-list" role="listbox" hidden></ul>
+  </div>
+
   <!-- Right: view controls and section detail -->
   <aside class="rail right" id="rail-right">
     <div class="toolbar glass">

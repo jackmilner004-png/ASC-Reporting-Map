@@ -1450,6 +1450,118 @@ function applyOffset() {
   camera.updateProjectionMatrix();
 }
 
+/* ---------- Search ----------
+   One box for sections, headline stats, routes, vendors, SKUs, trailers and every tracked ID.
+   Picking a result opens its section and then the item card, chart or filtered stock table. */
+const searchEl = document.getElementById("search"), searchIn = document.getElementById("search-q"), searchList = document.getElementById("search-list");
+let INDEX = [], hits = [], active = -1;
+function whenSettled(fn) { const tick = () => tween ? requestAnimationFrame(tick) : setTimeout(fn, 80); tick(); }
+function goItem(i) { closeCard(); setFocus(hoverables[i].zone); whenSettled(() => openCard(i)); }
+function goStock(kind, q) {
+  tableState[kind] = { q, t: "all", k: "loc", dir: 1, limit: 150, open: true };
+  if (current === kind && document.querySelector(".app").classList.contains("wide")) { setMini(false); renderPanel(); }
+  else { setMini(false); setFocus(kind); }
+}
+function goDock(section, sel) {
+  setFocus(section);
+  whenSettled(() => {
+    const part = sel && dockEl.querySelector(sel), k = part ? part.closest(".kpi") : dockEl.querySelector(`.kpi[data-id="${section}"]`);
+    if (!k) return;
+    if (part) selectPart(k, part); else { replay(k); }
+  });
+}
+function buildIndex() {
+  const out = [], add = (t, label, sub, go, extra = "") => out.push({ t, label, sub, go, key: (label + " " + extra).toLowerCase() });
+  add("Section", "View all", "Whole site", () => setFocus("all"), "whole site overview");
+  for (const z of ZONES) add("Section", z.name, "Open section", () => setFocus(z.id));
+  // headline stats
+  const sx = ZONE_STATS_EXTRA.storage || {}, g = { A: 0, B: 0, C: 0 }, r = {};
+  for (const b of DATA.benchOutput) { for (const k in g) g[k] += +(b.grades || {})[k] || 0; for (const [n, v] of Object.entries(b.routes || {})) r[n] = (r[n] || 0) + (+v || 0); }
+  const tot = sum(g);
+  [["Bay doors", D.count], ["Despatch lines", DS.lines], ["Chutes", CV.chutes], ["Pack benches", CV.chutes * CV.benchesPerChute], ["Pallet spaces", sx.capacity || 0], ["Pallets stored", sx.used || 0]]
+    .forEach(([l, v]) => add("Stat", l, n0(v) + " · whole site", () => setFocus("all")));
+  add("Stat", "Cages received today", n0(DATA.inboundCages.length) + " · Inbound", () => goDock("inbound"), "inbound cages");
+  add("Stat", "Conveyor output today", n0(tot) + " units · Conveyor", () => goDock("conveyor"), "units packed output");
+  for (const k of ["A", "B", "C"]) add("Stat", "Grade " + k, `${n0(g[k])} units · ${pct(g[k], tot)}`, () => goDock("conveyor", `ul.legend li[data-g="${k}"]`), "grade");
+  add("Stat", "Pallets built today", n0(DATA.despatchPallets.length) + " · Despatch", () => goDock("despatch"), "despatch pallets");
+  for (const k of ["jobber", "dropship", "consumables"]) add("Stat", STOCK_NAME[k] + " stock", "Storage", () => goStock("storage", ""), "stockholding");
+  // routes
+  DATA.routes.forEach(n => add("Route", n, n0(r[n] || 0) + " units today", () => goDock("conveyor", `.kpi.routes ul.bars li[title^="${n.replace(/"/g, "")}:"]`)));
+  // vendors
+  for (const v of DATA.stock.vendors || []) add("Vendor", v, "Dropship stock", () => goStock("storage", v));
+  // trailers
+  const trl = new Map();
+  hoverables.forEach((h, i) => { if (h.kind === "cage" && h.rec.trailer) { const e = trl.get(h.rec.trailer) || { i, n: 0, door: h.rec.door }; e.n++; trl.set(h.rec.trailer, e); } });
+  for (const [t, e] of trl) add("Trailer", t, `${e.n} cage${e.n > 1 ? "s" : ""}${e.door ? " · door D" + e.door : ""}`, () => goItem(e.i));
+  // tracked items: cages, despatch pallets, benches, stock pallets, garments; plus SKUs inside cages and pallets
+  const skus = new Map();
+  hoverables.forEach((h, i) => {
+    const rc = h.rec;
+    if (h.kind === "cage") add("Cage", rc.id, (rc.origin || "Inbound") + (rc.trailer ? " · " + rc.trailer : ""), () => goItem(i));
+    else if (h.kind === "pallet") add("Pallet", rc.id, rc.route + " · lane " + rc.lane, () => goItem(i));
+    else if (h.kind === "bench") add("Bench", "Bench " + rc.bench, (rc.status || "") + (rc.operator ? " · " + rc.operator : ""), () => goItem(i), rc.operator || "");
+    else if (h.kind === "stock") add("Pallet", rc.id, owner(rc) + " · " + rc.location, () => goStock("storage", rc.id), rc.location);
+    else if (h.kind === "garment") add("Garment", rc.id, (rc.description || "") + " · " + rc.location, () => goStock("hangstore", rc.id), rc.location + " " + (rc.sku || ""));
+    if ((h.kind === "cage" || h.kind === "pallet") && rc.skus) for (const sk of rc.skus) { const e = skus.get(sk.sku) || { desc: sk.description, at: [] }; e.at.push(i); skus.set(sk.sku, e); }
+  });
+  for (const [sku, e] of skus) add("SKU", sku, `${e.desc || ""} · in ${hoverables[e.at[0]].rec.id}${e.at.length > 1 ? ` +${e.at.length - 1} more` : ""}`, () => goItem(e.at[0]), e.desc || "");
+  // stock SKUs, totes and locations
+  for (const kind of ["storage", "hangstore"]) {
+    const seen = new Set();
+    for (const row of stockModel(kind).rows) {
+      if (!seen.has(row.sku)) { seen.add(row.sku); if (!skus.has(row.sku)) add("SKU", row.sku, `${row.desc} · ${Z[kind].name}`, () => goStock(kind, row.sku), row.desc); }
+      if (row.tote && !seen.has(row.tote)) { seen.add(row.tote); add("Tote", row.tote, `${row.owner} · ${row.loc}`, () => goStock(kind, row.tote)); }
+      if (kind === "storage" && row.loc && !seen.has(row.loc)) { seen.add(row.loc); add("Location", row.loc, `${row.pallet} · ${row.owner}`, () => goStock(kind, row.loc)); }
+    }
+  }
+  return out;
+}
+const TYPE_RANK = { Section: 0, Stat: 1, Route: 2, Vendor: 3, Trailer: 4, Pallet: 5, Cage: 5, Bench: 5, Tote: 6, Location: 6, Garment: 7, SKU: 7 };
+function runSearch(q) {
+  const n = q.trim().toLowerCase();
+  if (!n) { searchList.hidden = true; searchIn.setAttribute("aria-expanded", "false"); hits = []; return; }
+  const scored = [];
+  for (const e of INDEX) {
+    const lab = e.label.toLowerCase(), at = lab.indexOf(n);
+    const s = lab === n ? 0 : at === 0 ? 1 : at > 0 ? 2 : e.key.includes(n) ? 3 : -1;
+    if (s >= 0) scored.push([s * 10 + (TYPE_RANK[e.t] || 9), e]);
+    if (scored.length > 4000) break;
+  }
+  scored.sort((a, b) => a[0] - b[0]);
+  hits = scored.slice(0, 8).map(x => x[1]); active = hits.length ? 0 : -1;
+  const hl = s => { const i = s.toLowerCase().indexOf(n); return i < 0 ? esc(s) : esc(s.slice(0, i)) + "<mark>" + esc(s.slice(i, i + n.length)) + "</mark>" + esc(s.slice(i + n.length)); };
+  searchList.innerHTML = hits.length
+    ? hits.map((e, i) => `<li role="option" id="sr-${i}" data-i="${i}" aria-selected="${i === active}"><span class="st">${e.t}</span><span class="sl">${hl(e.label)}</span><span class="ss">${esc(e.sub || "")}</span></li>`).join("")
+    : `<li class="none">Nothing in the dashboard matches “${esc(q.trim())}”.</li>`;
+  searchList.hidden = false; searchIn.setAttribute("aria-expanded", "true");
+  searchIn.setAttribute("aria-activedescendant", active >= 0 ? "sr-" + active : "");
+}
+function pickHit(i) {
+  const e = hits[i]; if (!e) return;
+  searchList.hidden = true; searchIn.value = e.label; searchIn.blur();
+  e.go();
+}
+function moveActive(d) {
+  if (!hits.length) return;
+  active = (active + d + hits.length) % hits.length;
+  searchList.querySelectorAll("li[data-i]").forEach(li => li.setAttribute("aria-selected", String(+li.dataset.i === active)));
+  searchIn.setAttribute("aria-activedescendant", "sr-" + active);
+}
+function wireSearch() {
+  INDEX = buildIndex();
+  searchIn.addEventListener("input", () => runSearch(searchIn.value));
+  searchIn.addEventListener("focus", () => { if (searchIn.value) runSearch(searchIn.value); });
+  searchIn.addEventListener("keydown", e => {
+    if (e.key === "ArrowDown") { e.preventDefault(); moveActive(1); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); moveActive(-1); }
+    else if (e.key === "Enter") { e.preventDefault(); pickHit(active); }
+    else if (e.key === "Escape") { searchList.hidden = true; searchIn.blur(); }
+  });
+  searchList.addEventListener("mousedown", e => { const li = e.target.closest("li[data-i]"); if (li) { e.preventDefault(); pickHit(+li.dataset.i); } });
+  document.addEventListener("pointerdown", e => { if (!searchEl.contains(e.target)) searchList.hidden = true; });
+  addEventListener("keydown", e => { if (e.key === "/" && !(e.target.closest && e.target.closest("input, textarea"))) { e.preventDefault(); searchIn.focus(); searchIn.select(); } });
+}
+
 /* ---------- Start ---------- */
 renderSections();
 requestAnimationFrame(() => {
@@ -1457,6 +1569,7 @@ requestAnimationFrame(() => {
   makeLabels();
   renderDock();
   hoverables.forEach((h, i) => { if (h.kind === "stock" || h.kind === "garment") HOVER_BY_REF.set(h.rec.id, i); });
+  wireSearch();
   panel.addEventListener("click", e => {
     const k = e.target.closest(".cbox, .scard"); if (!k) return;
     const part = e.target.closest(".cols span, ul.bars li, .seg-bar span");
