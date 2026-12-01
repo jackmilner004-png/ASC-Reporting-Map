@@ -119,8 +119,9 @@ code { font-family: var(--f-mono); font-size: 0.92em; }
 
 /* ---------- Right column: overview on top, Smart insights below ---------- */
 .rail.right { gap: 10px; }
-.rail.right .detail { flex: 1 1 54%; }
-.insights { flex: 1 1 46%; min-height: 220px; display: flex; flex-direction: column; padding: 14px 10px 8px 16px; }
+.rail.right .detail { flex: 0 1 auto; }   /* overview sizes to its content; insights take the rest */
+.app.wide .rail.right .detail { flex: 1 1 auto; }
+.insights { flex: 1 1 0; min-height: 220px; display: flex; flex-direction: column; padding: 14px 10px 8px 16px; }
 .app.wide .insights, .app.mini .insights { display: none; }
 .ins-h { display: flex; align-items: center; gap: 8px; padding-right: 6px; margin-bottom: 8px; }
 .ins-h h3 { margin: 0; text-transform: none; letter-spacing: -0.01em; color: var(--ink); white-space: nowrap; font-family: var(--f-display); font-weight: 800; font-size: 15px; letter-spacing: -0.01em; }

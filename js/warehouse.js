@@ -680,14 +680,14 @@ function buildStorage() {
 const ZONE_STATS_EXTRA = {};
 
 const BUILD = { inbound: buildInbound, conveyor: buildConveyor, manual: buildManual, hanging: buildHanging, hangstore: buildHangStore, storage: buildStorage, despatch: buildDespatch };
-const ZONE_TEXT = {
-  inbound: "All inbound arrives in roll cages through the inbound doors on the west wall. Hover a cage to see where it came from, when it arrived and what is in it.",
-  conveyor: `Cages are tipped onto a low induction belt, which turns and climbs an incline to a loop sorter at ${CV.sorterHeight} m. ${CV.chutes} chutes drop from both sides of the loop to ${CV.chutes * CV.benchesPerChute} pack benches. Packed totes leave on floor roller lines to the tote-out spurs in the south-west corner, which face despatch.`,
-  manual: "Benches for returns that cannot go down the conveyor: oversized, damaged or needing a closer check.",
-  hanging: "Garment rails along the back wall for hanging processing, with benches along the front.",
-  hangstore: "Dense hanging storage in the north-east corner. Every garment has a unique ID and a rail slot location (HS-R03-S041 = rail 3, slot 41).",
-  storage: "Pallet racking along the south wall: consumables in boxes, red tote pallets for Jobber (grade C) and pink tote pallets for dropship vendors. Every pallet and tote has a unique ID, and every space has a location ID (R03-B12-L2-A = row 3, bay 12, level 2, position A; L0 is the floor).",
-  despatch: `${DS.lines} despatch lanes off the west-wall doors. Each pallet holds ${DS.totesPerPallet} totes. Hover a pallet to see where it is going and what is on it.`
+const ZONE_TEXT = {   // kept to one or two lines in the panel
+  inbound: "Roll cages arriving through the west-wall inbound doors.",
+  conveyor: `Induction belt feeding a ${CV.sorterHeight} m loop sorter, ${CV.chutes} chutes and ${CV.chutes * CV.benchesPerChute} pack benches.`,
+  manual: "Benches for oversized, damaged or hard-to-grade returns.",
+  hanging: "Garment rails along the back wall with processing benches.",
+  hangstore: "Dense garment rails. Each garment has an ID and a slot (HS-R03-S041).",
+  storage: "Racking for consumables, Jobber (red) and dropship (pink) tote pallets. Locations read row, bay, level, position (R03-B12-L2-A).",
+  despatch: `${DS.lines} despatch lanes off the west-wall doors, ${DS.totesPerPallet} totes per pallet.`
 };
 
 /* =========================================================================
@@ -942,27 +942,20 @@ function moveNavInd() {
   ind.style.setProperty("--c", "var(--main-hi)");
 }
 function renderPanel() {
-  const guessNote = `<p class="guess">Placement is a first guess. Send the floor plan and this zone will be moved to match.</p>`;
-  const dataNote = `<p class="notes">Data: <b>${esc(DATA.source || "Unknown source")}</b>${DATA.asOf ? `, as of ${esc(fmtTime(DATA.asOf))}` : ""}, from <code>js/sample-data.js</code>.</p>`;
   if (current === "all") {
     const sx = ZONE_STATS_EXTRA.storage || {};
     const totals = [["Bay doors", D.count], ["Despatch lines", DS.lines], ["Chutes", CV.chutes], ["Pack benches", CV.chutes * CV.benchesPerChute], ["Pallet spaces", sx.capacity || 0], ["Pallets stored", sx.used || 0]];
     panel.innerHTML = `<div><div class="kicker">Whole site</div><h2>${esc(C.site.name)}</h2>
-      <p class="blurb">Single floor, about ${Math.round(BW)} × ${Math.round(BD)} m. All bay doors are on the west wall, on the left of the view.</p></div>
-      <div><h3>Headline counts</h3><div class="stats">${totals.map(([l, v]) => `<div class="stat"><b data-count="${v}">${v}</b><span>${l}</span></div>`).join("")}</div></div>
-      <p class="notes">Pick a section on the left, or a card along the bottom. Hover or click a cage, pallet or pack bench for its details. Hover an area to light it up, click it to open that section. Keys 0–7 also switch section. Turn on Orbit to rotate, zoom and pan freely.</p>
-      <p class="notes">Doors ${doorsIn > 1 ? "1–" + doorsIn : "1"} are shown as inbound and the rest as despatch. That split is a guess. All counts live in <code>js/layout-config.js</code>.</p>${dataNote}`;
+      <p class="blurb">Single floor, about ${Math.round(BW)} × ${Math.round(BD)} m, bay doors on the west wall.</p></div>
+      <div><h3>Headline counts</h3><div class="stats">${totals.map(([l, v]) => `<div class="stat"><b data-count="${v}">${v}</b><span>${l}</span></div>`).join("")}</div></div>`;
   } else if (WIDE.has(current) && document.querySelector(".app").classList.contains("wide")) {
     panel.innerHTML = stockPanelHTML(current);
     wireStockPanel(current);
   } else {
-    const z = Z[current], cfg = C[current] || {};
+    const z = Z[current];
     panel.innerHTML = `<button class="btn back" id="back-all">← Back to view all</button>
       <div><div class="kicker"><span class="swatch" style="background:${z.color};color:${z.color}"></span>Section</div><h2>${z.name}</h2><p class="blurb">${ZONE_TEXT[current]}</p></div>
-      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>
-      ${current === "conveyor" ? `<p class="notes">Today's output by grade and route is in the cards along the bottom. Click a pack bench to see its own output.</p>` : ""}
-      ${cfg.guess ? guessNote : ""}
-      ${current === "inbound" || current === "despatch" || current === "conveyor" ? dataNote : `<p class="notes">Area about ${Math.round(z.box.x1 - z.box.x0)} × ${Math.round(z.box.z1 - z.box.z0)} m. Fill levels are illustrative until live data is connected.</p>`}`;
+      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>`;
     panel.querySelector("#back-all").addEventListener("click", () => setFocus("all"));
   }
   [...panel.children].forEach((c, i) => c.style.setProperty("--i", i));
