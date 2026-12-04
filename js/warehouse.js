@@ -1582,17 +1582,25 @@ function openCard(i) {
   if (selected >= 0 && selected !== i) setLift(selected, 0);
   selected = i; tip.hidden = true;
   setLift(i, LIFT_OPEN);
+  clearTimeout(cardOutT); card.classList.remove("out");
   card.innerHTML = fullHTML(hoverables[i]); card.hidden = false; card.scrollTop = 0;
+  // replay the morph-in from the item just clicked
+  card.classList.remove("morph"); placeCard(); void card.offsetWidth; card.classList.add("morph");
   invalidate();
 }
 function closeCard() {
   if (selected < 0) return;
   setLift(selected, selected === hovered ? LIFT_HOVER : 0);
-  selected = -1; card.hidden = true; selBox.visible = false; invalidate();
+  selected = -1; selBox.visible = false; invalidate();
+  // shrink back towards the item, then hide
+  if (reduceMotion || card.hidden) { card.hidden = true; return; }
+  card.classList.remove("morph"); card.classList.add("out");
+  clearTimeout(cardOutT); cardOutT = setTimeout(() => { card.hidden = true; card.classList.remove("out"); }, 170);
 }
 function hideTip() { setHover(-1); closeCard(); }
 card.addEventListener("click", e => { if (e.target.closest("[data-close]")) closeCard(); });
 const _a = new T.Vector3();
+let cardOutT = 0;
 function placeCard() {
   if (hovered >= 0) frameBox(hoverBox, hovered, 0.06);
   if (selected < 0) return;
@@ -1604,7 +1612,10 @@ function placeCard() {
   const px = (_a.x + 1) / 2 * w, py = (1 - _a.y) / 2 * ht;
   let x = px + 24; if (x + cw > w - 8) x = px - cw - 24;
   const y = Math.min(Math.max(8, py - 40), Math.max(8, ht - ch - 8));
-  card.style.transform = `translate(${Math.max(8, Math.min(x, w - cw - 8))}px, ${y}px)`;
+  // position with left/top so the open animation (a scale from the clicked item) can own transform
+  const cx = Math.max(8, Math.min(x, w - cw - 8));
+  card.style.left = cx + "px"; card.style.top = y + "px";
+  card.style.transformOrigin = `${(px - cx).toFixed(0)}px ${(py - y).toFixed(0)}px`;
 }
 
 let pending = null;
