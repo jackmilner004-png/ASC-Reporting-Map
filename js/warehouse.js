@@ -823,6 +823,11 @@ const scene = new T.Scene();
 const camera = new T.PerspectiveCamera(38, 1, 2, 1000)   // near plane at 2 m: more depth precision for floor paint;
 const controls = new T.OrbitControls(camera, renderer.domElement);
 controls.enabled = false;                       // locked by default; the "Free camera" button unlocks it
+// Orbit mode (Jack, 4 Dec): left-drag orbits, middle-click (scroll wheel) drag pans left/right/up/down,
+// right-drag pans too, and the wheel still zooms.
+controls.enablePan = true; controls.screenSpacePanning = true;
+controls.mouseButtons = { LEFT: T.MOUSE.ROTATE, MIDDLE: T.MOUSE.PAN, RIGHT: T.MOUSE.PAN };
+renderer.domElement.addEventListener("mousedown", e => { if (e.button === 1 && controls.enabled) e.preventDefault(); });   // no browser autoscroll
 controls.enableDamping = true; controls.dampingFactor = 0.1; controls.maxPolarAngle = PI * 0.47; controls.minDistance = 4; controls.maxDistance = 450;
 scene.add(new T.HemisphereLight(0xffffff, 0x8a8f94, 0.7));
 const sun = new T.DirectionalLight(0xffffff, 0.85);
