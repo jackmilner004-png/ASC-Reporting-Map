@@ -511,3 +511,6 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
 .vb-hrs em { font: 600 10px var(--f-mono); font-style: normal; color: var(--muted); }
 .vb-hrs .top em { color: var(--ink); }
 .vb-hrs b { font: 500 10px var(--f-mono); color: var(--muted); }
+.vs-range { display: flex; gap: 6px; flex-wrap: wrap; }
+.vs-range .chip { padding: 5px 12px; }
+.vs-note { margin: 8px 0 0; font-size: 11.5px; color: var(--muted); line-height: 1.4; }

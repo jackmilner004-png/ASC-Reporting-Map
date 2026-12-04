@@ -628,13 +628,35 @@ function buildConveyor() {
 /* ---------- Vendor sort: dropship returns sorted into one cardboard bin per vendor ----------
    Two rows face a central aisle (row A north, row B south), split by a cross aisle. Each bin
    sits on a pallet with a floor label in front and a "how busy" bar above it. */
-const VBIN_LAMPS = [];
+const VBIN_LAMPS = [], VS_BAR_W = 1.1;
+const vsBusyCol = v => v >= 0.85 ? "#f2a93b" : v >= 0.45 ? "#4f86ff" : "#7d8fb3";
+function setVsRange(k, quiet) {
+  if (!VS_RANGES[k]) return;
+  vsRange = k;
+  if (!quiet) { try { localStorage.setItem("asc-vs-range", k); } catch (e) {} }
+  const of = VS_RANGES[k].of, max = vsMax(k);
+  for (const L of VBIN_LAMPS) {
+    if (!L.fill) continue;
+    const v = of(L.b) / max;
+    L.fill.visible = v > 0;
+    // fill overhangs the track ends by 8 mm so no faces are coplanar (they z-fought and flickered)
+    const fl = VS_BAR_W * Math.max(0.06, v) + 0.016;
+    L.fill.scale.set(fl, 1.2, 1.2); L.fill.position.x = -VS_BAR_W / 2 - 0.008 + fl / 2;
+    L.fill.material.color.set(vsBusyCol(v)).convertSRGBToLinear();
+  }
+  if (!quiet) invalidate();
+}
 const vsLabelTex = canvasTex(128, 80, (g, w, h) => {
   g.fillStyle = "#121417"; g.fillRect(0, 0, w, h); g.fillStyle = "#f4f4f1"; g.fillRect(8, 8, w - 16, h - 16);
   g.fillStyle = "#2a2d31"; g.fillRect(16, 18, 34, 10); g.fillRect(16, 36, w - 32, 6); g.fillRect(16, 50, w - 52, 6);
 });
-const VS_MAX_BUSY = Math.max(1, ...VS.bins.map(b => (b.hourly && b.hourly.length > 1 ? b.hourly[b.hourly.length - 2] : 0)));
 const vsBusy = b => (b.hourly && b.hourly.length > 1 ? b.hourly[b.hourly.length - 2] : 0);   // last full hour
+/* Busy-bar range (Jack, 4 Dec): last hour, today or the last 7 days; default 7 days, remembered per viewer. */
+const VS_RANGES = { hour: { label: "Last hour", of: vsBusy }, today: { label: "Today", of: b => b.unitsToday || 0 }, week: { label: "7 days", of: b => (b.daily || []).reduce((a, v) => a + (+v || 0), 0) } };
+let vsRange = "week";
+try { const v = localStorage.getItem("asc-vs-range"); if (VS_RANGES[v]) vsRange = v; } catch (e) {}
+const vsMax = k => Math.max(1, ...VS.bins.map(VS_RANGES[k].of));
+const vsLevel = (b, k = vsRange) => { const v = VS_RANGES[k].of(b), m = vsMax(k); return v >= 0.85 * m ? "Very busy" : v >= 0.45 * m ? "Busy" : v > 0 ? "Quiet" : "Idle"; };
 function buildVendor() {
   /* Layout copied from Jack's photo (4 Dec): three continuous rows running east-west.
      Row A (north) faces south into aisle 1, row B (middle) faces north into the same aisle,
@@ -649,7 +671,6 @@ function buildVendor() {
   const zB = a1[1] + VS_BIN / 2;
   const a2 = [zB + VS_BIN / 2, zB + VS_BIN / 2 + VS_LABEL + VS_AISLE];
   const zC = a2[1] + VS_BIN / 2 + 0.05;
-  const maxBusy = Math.max(1, ...VS.bins.map(vsBusy));
   const labelMat = std("#ffffff", { map: vsLabelTex, roughness: 0.7 });
   let units = 0, drops = 0;
   const place = (b, x, zz, dir) => {     // dir: unit vector the open front faces, [dx, dz]
@@ -662,7 +683,7 @@ function buildVendor() {
     const lab = new T.Mesh(new T.PlaneGeometry(0.62, 0.38), labelMat);
     lab.rotation.set(-PI / 2, 0, ry); lab.position.set(x + dir[0] * (VS_BIN / 2 + VS_LABEL / 2), 0.007, zz + dir[1] * (VS_BIN / 2 + VS_LABEL / 2));
     addStatic(z, lab);
-    VBIN_LAMPS.push({ x, z: zz, b, busy: vsBusy(b) / maxBusy, ry, hi: hoverables.length });
+    VBIN_LAMPS.push({ x, z: zz, b, ry, hi: hoverables.length });
     hoverables.push({ kind: "vbin", rec: b, zone: z, x, y: 0.8, z: zz, w: dir[0] ? 1.05 : 1.2, h: 1.6, d: dir[0] ? 1.2 : 1.05, parts, lift: true });
     units += b.unitsToday || 0; drops += b.drops || 0;
   };
@@ -873,19 +894,15 @@ function build() {
   // Vendor bins: a "how busy" bar floating above each bin, length = units in the last full hour
   // against the busiest bin; colour steps from quiet slate to blue, amber for the busiest.
   const trackGeo = new T.BoxGeometry(1, 0.16, 0.16), trackMat = new T.MeshBasicMaterial({ color: new T.Color("#141a26").convertSRGBToLinear(), transparent: true, opacity: 0.75, toneMapped: false });
-  const busyCol = v => v >= 0.85 ? "#f2a93b" : v >= 0.45 ? "#4f86ff" : "#7d8fb3";
   for (const L of VBIN_LAMPS) {
-    const y = 0.15 + 1.2 + 0.55, w = 1.1;
+    const y = 0.15 + 1.2 + 0.55;
     const g = new T.Group(); g.position.set(L.x, y, L.z); g.rotation.y = L.ry || 0;
-    const tr = new T.Mesh(trackGeo, trackMat); tr.scale.x = w; g.add(tr);
-    if (L.busy > 0) {
-      const f = new T.Mesh(trackGeo, new T.MeshBasicMaterial({ color: new T.Color(busyCol(L.busy)).convertSRGBToLinear(), toneMapped: false }));
-      // fill overhangs the track ends by 8 mm so no faces are coplanar (they z-fought and flickered)
-      const fl = w * Math.max(0.06, L.busy) + 0.016; f.scale.set(fl, 1.2, 1.2); f.position.x = -w / 2 - 0.008 + fl / 2; g.add(f);
-    }
+    const tr = new T.Mesh(trackGeo, trackMat); tr.scale.x = VS_BAR_W; g.add(tr);
+    L.fill = new T.Mesh(trackGeo, new T.MeshBasicMaterial({ toneMapped: false })); g.add(L.fill);
     zoneGroups.vendor.add(g);
     if (hoverables[L.hi]) hoverables[L.hi].bar = { g, baseY: y };   // rides up with its bin on hover
   }
+  setVsRange(vsRange, true);
   const floorTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,0.07)"; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); });
   floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping; floorTex.repeat.set(BW / 6, BD / 6);
   const floorMat = std(css("--floor"), { map: floorTex, roughness: 0.9, polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 });
@@ -1133,6 +1150,10 @@ function renderChutes() {
     b.addEventListener("click", () => { const i = hoverables.findIndex(h => h.kind === "chute" && h.rec.chute == c.chute); if (i >= 0) openCard(i); });
   });
 }
+function vsRangeHTML() {
+  return `<div><h3>Busy bars</h3><div class="vs-range" role="group" aria-label="Busy bars show">${Object.entries(VS_RANGES).map(([k, r]) => `<button class="chip" data-r="${k}" aria-pressed="${k === vsRange}">${r.label}</button>`).join("")}</div>
+    <p class="vs-note">Each bar shows units dropped in the bin over this period, against the busiest bin. Amber marks the busiest.</p></div>`;
+}
 function renderPanel() {
   if (current === "all") {
     const sx = ZONE_STATS_EXTRA.storage || {};
@@ -1147,8 +1168,13 @@ function renderPanel() {
     const z = Z[current];
     panel.innerHTML = `<button class="btn back" id="back-all">← Back to view all</button>
       <div><div class="kicker"><span class="swatch" style="background:${z.color};color:${z.color}"></span>Section</div><h2>${z.name}</h2><p class="blurb">${ZONE_TEXT[current]}</p></div>
-      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>`;
+      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>${current === "vendor" ? vsRangeHTML() : ""}`;
     panel.querySelector("#back-all").addEventListener("click", () => setFocus("all"));
+    panel.querySelectorAll(".vs-range .chip").forEach(c => c.addEventListener("click", () => {
+      setVsRange(c.dataset.r);
+      panel.querySelectorAll(".vs-range .chip").forEach(x => x.setAttribute("aria-pressed", x === c));
+      if (selected >= 0 && hoverables[selected].kind === "vbin") card.innerHTML = fullHTML(hoverables[selected]);
+    }));
   }
   renderChutes();
   [...panel.children].forEach((c, i) => c.style.setProperty("--i", i));
@@ -1503,14 +1529,16 @@ function vbinHours(labels, vals) {
   return `<div class="vb-hrs" role="img" aria-label="Units dropped per hour: ${labels.map((l, j) => `${l}:00 ${vals[j]}`).join(", ")}">${vals.map((v, j) => `<span class="${j === top ? "top" : ""}" title="${labels[j]}:00 · ${v} units"><em>${v}</em><i style="height:${Math.max(3, 100 * v / max).toFixed(1)}%"></i><b>${labels[j]}</b></span>`).join("")}</div>`;
 }
 function vbinHTML(h, full) {
-  const r = h.rec, fill = Math.round(100 * (r.inBin || 0) / (r.capacity || 1)), busy = vsBusy(r);
-  const lvl = busy >= 0.85 * VS_MAX_BUSY ? "Very busy" : busy >= 0.45 * VS_MAX_BUSY ? "Busy" : busy > 0 ? "Quiet" : "Idle";
-  const rows = [["Vendor", r.vendor || "Spare bin"], ["In the bin", `${n0(r.inBin)} units · ${fill}% full`], ["Dropped today", `${n0(r.unitsToday)} units · ${n0(r.drops)} drops`], ["Last hour", `${n0(busy)} units · ${lvl}`]];
+  const r = h.rec, fill = Math.round(100 * (r.inBin || 0) / (r.capacity || 1)), R = VS_RANGES[vsRange];
+  const rows = [["Vendor", r.vendor || "Spare bin"], ["In the bin", `${n0(r.inBin)} units · ${fill}% full`], ["Dropped today", `${n0(r.unitsToday)} units · ${n0(r.drops)} drops`],
+    [R.label, `${n0(R.of(r))} units · ${vsLevel(r)}`]];
+  if (full && vsRange !== "hour") rows.push(["Last hour", `${n0(vsBusy(r))} units`]);
   if (!full) return head(h) + dl(rows) + `<div class="tip-hint">Click for hourly volume</div>`;
   rows.push(["Last drop", r.lastDropAt ? hhmm(r.lastDropAt) : null], ["Last emptied", r.emptiedAt ? hhmm(r.emptiedAt) : null], ["Bin ID", r.id]);
   const hrs = (VS.hours || []).map(t => t.slice(0, 2));
   return head(h, true) + `<div class="vb-fill" style="--f:${fill}%"><span></span></div>` + dl(rows)
-    + `<div class="tip-s">Units dropped per hour</div>` + vbinHours(hrs, r.hourly || []);
+    + `<div class="tip-s">Units dropped per hour, today</div>` + vbinHours(hrs, r.hourly || [])
+    + (r.daily ? `<div class="tip-s">Units dropped per day, last 7 days</div>` + vbinHours((VS.days || []).map(d => new Date(d).toLocaleDateString("en-GB", { weekday: "short" }).slice(0, 2)), r.daily) : "");
 }
 function ageText(h) {
   const a = itemAge(h.kind, h.rec); if (!a) return null;
