@@ -544,7 +544,7 @@ function buildInbound() {
     beginItem();
     loadedCage(z, x, zz, -PI / 2, 0.35 + R() * 0.65);           // gates face the doors
     hoverables.push({ kind: "cage", rec, zone: z, x, y: 0.85, z: zz, w: 0.86, h: 1.72, d: 0.76, parts: endItem(), lift: true });
-    if (isAged("cage", rec)) AGED_MARKS.push({ zone: z, x, y: 1.72, z: zz, s: 0.5 });   // smaller over cages (Jack, 4 Dec)
+    if (isAged("cage", rec)) AGED_MARKS.push({ zone: z, x, y: 1.72, z: zz, s: 0.5, hi: hoverables.length - 1 });   // smaller over cages (Jack, 4 Dec)
   });
   return [["Bay doors", doorsIn], ["Cages in", cages.length], ["Cage spaces", cap], ["Lanes", IN.lanes], ["Aged over " + AGE_LIMIT.cage + "h", cages.filter(c => isAged("cage", c)).length]];
 }
@@ -697,7 +697,7 @@ function buildDespatch() {
     beginItem();
     const h = totePallet(z, x, zz, 0, TOTES.includes(rec.toteColour) ? rec.toteColour : "black", Math.min(rec.totes || DS.totesPerPallet, 32));
     hoverables.push({ kind: "pallet", rec, zone: z, x, y: h / 2, z: zz, w: 1.26, h, d: 1.06, parts: endItem(), lift: true });
-    if (isAged("pallet", rec)) AGED_MARKS.push({ zone: z, x, y: h, z: zz });
+    if (isAged("pallet", rec)) AGED_MARKS.push({ zone: z, x, y: h, z: zz, hi: hoverables.length - 1 });
     shown++;
   }
   const totes = DATA.despatchPallets.reduce((a, p) => a + (p.totes || 0), 0);
@@ -853,9 +853,17 @@ function build() {
   // Aged markers (Jack, 4 Dec: keep it discreet): a small red dot floating just above each aged cage or pallet
   const dotGeo = new T.SphereGeometry(0.14, 16, 12);
   const dotMat = new T.MeshBasicMaterial({ color: new T.Color("#f0566b").convertSRGBToLinear(), toneMapped: false });
+  const agedHaloGeo = new T.SphereGeometry(0.34, 16, 12);
   for (const a of AGED_MARKS) {
-    const dot = new T.Mesh(dotGeo, dotMat); dot.scale.setScalar(a.s || 1); dot.position.set(a.x, a.y + 0.35 * (a.s || 1), a.z);
-    zoneGroups[a.zone].add(dot);
+    // the dot rides up with its cage or pallet on hover, rises a little further and gains a glow
+    const g = new T.Group(); g.scale.setScalar(a.s || 1);
+    g.add(new T.Mesh(dotGeo, dotMat));
+    const halo = new T.Mesh(agedHaloGeo, new T.MeshBasicMaterial({ color: dotMat.color, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    halo.visible = false; g.add(halo);
+    const baseY = a.y + 0.35 * (a.s || 1);
+    g.position.set(a.x, baseY, a.z);
+    zoneGroups[a.zone].add(g);
+    if (hoverables[a.hi]) hoverables[a.hi].mark = { g, halo, baseY, s: a.s || 1 };
   }
   // Vendor bins: a "how busy" bar floating above each bin, length = units in the last full hour
   // against the busiest bin; colour steps from quiet slate to blue, amber for the busiest.
@@ -1407,6 +1415,13 @@ function setLift(i, target) {
   const s = lifts.get(i) || { cur: 0, target: 0 }; s.target = target; lifts.set(i, s); invalidate();
 }
 function applyLift(i, y) {
+  const mk = hoverables[i].mark;
+  if (mk) {
+    const t = Math.min(1, y / LIFT_HOVER);
+    mk.g.position.y = mk.baseY + y + 0.35 * t * mk.s;
+    mk.g.scale.setScalar(mk.s * (1 + 0.35 * t));
+    mk.halo.visible = t > 0.01; mk.halo.material.opacity = 0.32 * t;
+  }
   for (const { k, i: idx } of hoverables[i].parts) {
     const b = buckets.get(k), h = hoverables[i]; _m4.copy(b.list[idx]);
     if (h.slide) _m4.elements[14] += y * h.slide; else _m4.elements[13] += y;   // rack pallets slide out into the aisle
