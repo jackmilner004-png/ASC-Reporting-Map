@@ -470,7 +470,7 @@ const rackDepth = 1.1, rackB2B = 0.1, rackAisle = 3.2, rackWallAisle = 2.0;   //
 const rackPairs = Math.ceil(ST.rackRows / 2), bayW = 2.75;
 const margin = 1.5, gapX = 4, gapZ = 3;
 const VS = (window.ASC_DATA && window.ASC_DATA.vendorSort) || { bins: [], hours: [] };
-const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 3.0, VS_EDGE = 1.2, VS_PITCH = 1.5, VS_CROSS = 3;   // two facing rows of bins
+const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 2.8, VS_EDGE = 0.9, VS_PITCH = 1.4;   // three long rows of bins and an end row
 
 const midW0 = Math.max(convW, 20, ST.bays * bayW + 2);
 const dims = {
@@ -478,7 +478,7 @@ const dims = {
   despatch: { w: dsApron + DS.palletsPerLine * dsSlot + 1.5, d: Math.max(DS.lines * dsLane + 2, doorsOut * 5.5) },
   hangProc: { w: midW0, d: 3 + HG.rails * 1.8 + 1 },
   conveyor: { w: convW, d: takeOff * 2 + 1.5 },
-  vendor:   { w: midW0, d: VS_EDGE * 2 + VS_BIN * 2 + VS_LABEL * 2 + VS_AISLE },
+  vendor:   { w: midW0, d: VS_EDGE * 2 + VS_BIN * 3 + (VS_LABEL + VS_AISLE) * 2 },
   storage:  { w: midW0, d: rackWallAisle * 2 + rackPairs * (rackDepth * 2 + rackB2B) + (rackPairs - 1) * rackAisle },
   hangStor: { w: HG.storageRailLength + 4, d: HG.storageRails * 1.1 + 2 },
   manual:   { w: MN.benchesPerRow * 2.5 + 6, d: MN.rows * 3.4 + 3 }
@@ -620,30 +620,43 @@ const vsLabelTex = canvasTex(128, 80, (g, w, h) => {
 const VS_MAX_BUSY = Math.max(1, ...VS.bins.map(b => (b.hourly && b.hourly.length > 1 ? b.hourly[b.hourly.length - 2] : 0)));
 const vsBusy = b => (b.hourly && b.hourly.length > 1 ? b.hourly[b.hourly.length - 2] : 0);   // last full hour
 function buildVendor() {
-  const r = AREAS.vendor, z = "vendor", zc = (r.z0 + r.z1) / 2;
-  const per = Math.ceil(VS.bins.length / 2), half = Math.ceil(per / 2);
-  const runW = per * VS_PITCH + VS_CROSS, x0 = (r.x0 + r.x1) / 2 - runW / 2;
+  /* Layout copied from Jack's photo (4 Dec): three continuous rows running east-west.
+     Row A (north) faces south into aisle 1, row B (middle) faces north into the same aisle,
+     row C (south) faces north into aisle 2. Row D closes the east end of both aisles, facing west. */
+  const r = AREAS.vendor, z = "vendor";
+  const rowsOf = k => VS.bins.filter(b => (b.location || "").slice(3, 4) === k);
+  const A = rowsOf("A"), B = rowsOf("B"), Cc = rowsOf("C"), Dd = rowsOf("D");
+  const per = Math.max(A.length, B.length, Cc.length), runW = per * VS_PITCH + 0.6 + VS_BIN + 0.4;
+  const x0 = (r.x0 + r.x1) / 2 - runW / 2, xEnd = x0 + per * VS_PITCH + 0.6 + VS_BIN / 2;
+  const zA = r.z0 + VS_EDGE + VS_BIN / 2;
+  const a1 = [zA + VS_BIN / 2, zA + VS_BIN / 2 + VS_LABEL * 2 + VS_AISLE];       // aisle 1 span (labels both sides)
+  const zB = a1[1] + VS_BIN / 2;
+  const a2 = [zB + VS_BIN / 2, zB + VS_BIN / 2 + VS_LABEL + VS_AISLE];
+  const zC = a2[1] + VS_BIN / 2 + 0.05;
   const maxBusy = Math.max(1, ...VS.bins.map(vsBusy));
   const labelMat = std("#ffffff", { map: vsLabelTex, roughness: 0.7 });
-  let units = 0, drops = 0, nearFull = 0;
-  VS.bins.forEach((b, i) => {
-    const row = i < per ? 0 : 1, k = i % per;
-    const x = x0 + (k + 0.5) * VS_PITCH + (k >= half ? VS_CROSS : 0);
-    const face = row === 0 ? 1 : -1;                               // fronts open onto the aisle
-    const zz = zc - face * (VS_AISLE / 2 + VS_LABEL + VS_BIN / 2);
+  let units = 0, drops = 0;
+  const place = (b, x, zz, dir) => {     // dir: unit vector the open front faces, [dx, dz]
     const fill = Math.min(1, (b.inBin || 0) / (b.capacity || 1));
+    const ry = Math.atan2(dir[0], dir[1]);
     beginItem();
-    put(z, "pallet", { type: "uk" }, x, 0, zz, PI / 2);
-    put(z, "vendorBin", { fill: Math.round(fill * 10) / 10 }, x, 0.15, zz, face > 0 ? 0 : PI);
+    put(z, "pallet", { type: "uk" }, x, 0, zz, ry + PI / 2);
+    put(z, "vendorBin", { fill: Math.round(fill * 10) / 10 }, x, 0.15, zz, ry);
     const parts = endItem();
     const lab = new T.Mesh(new T.PlaneGeometry(0.62, 0.38), labelMat);
-    lab.rotation.x = -PI / 2; lab.rotation.z = face > 0 ? 0 : PI; lab.position.set(x, 0.007, zz + face * (VS_BIN / 2 + VS_LABEL / 2));
+    lab.rotation.set(-PI / 2, 0, ry); lab.position.set(x + dir[0] * (VS_BIN / 2 + VS_LABEL / 2), 0.007, zz + dir[1] * (VS_BIN / 2 + VS_LABEL / 2));
     addStatic(z, lab);
-    VBIN_LAMPS.push({ x, z: zz, b, busy: vsBusy(b) / maxBusy });
-    hoverables.push({ kind: "vbin", rec: b, zone: z, x, y: 0.8, z: zz, w: 1.2, h: 1.6, d: 1.05, parts, lift: true });
-    units += b.unitsToday || 0; drops += b.drops || 0; if (fill >= 0.85) nearFull++;
-  });
-  ZONE_STATS_EXTRA.vendor = { units, drops, nearFull };
+    VBIN_LAMPS.push({ x, z: zz, b, busy: vsBusy(b) / maxBusy, ry });
+    hoverables.push({ kind: "vbin", rec: b, zone: z, x, y: 0.8, z: zz, w: dir[0] ? 1.05 : 1.2, h: 1.6, d: dir[0] ? 1.2 : 1.05, parts, lift: true });
+    units += b.unitsToday || 0; drops += b.drops || 0;
+  };
+  const rowX = k => x0 + (k + 0.5) * VS_PITCH;
+  A.forEach((b, k) => place(b, rowX(k), zA, [0, 1]));
+  B.forEach((b, k) => place(b, rowX(k), zB, [0, -1]));
+  Cc.forEach((b, k) => place(b, rowX(k), zC, [0, -1]));
+  // end row: two bins across the east end of each aisle
+  const ends = [a1[0] + 0.25 + (a1[1] - a1[0]) * 0.27, a1[1] - 0.25 - (a1[1] - a1[0]) * 0.27, a2[0] + (a2[1] - a2[0]) * 0.27, a2[1] - (a2[1] - a2[0]) * 0.27];
+  Dd.forEach((b, k) => place(b, xEnd, ends[k % ends.length], [-1, 0]));
   const vendors = VS.bins.filter(b => b.vendor).length;
   return [["Vendor bins", VS.bins.length], ["Vendors", vendors], ["Units today", units], ["Drops today", drops]];
 }
@@ -825,13 +838,13 @@ function build() {
   const busyCol = v => v >= 0.85 ? "#f2a93b" : v >= 0.45 ? "#4f86ff" : "#7d8fb3";
   for (const L of VBIN_LAMPS) {
     const y = 0.15 + 1.2 + 0.55, w = 1.1;
-    const tr = new T.Mesh(trackGeo, trackMat); tr.scale.x = w; tr.position.set(L.x, y, L.z);
-    zoneGroups.vendor.add(tr);
+    const g = new T.Group(); g.position.set(L.x, y, L.z); g.rotation.y = L.ry || 0;
+    const tr = new T.Mesh(trackGeo, trackMat); tr.scale.x = w; g.add(tr);
     if (L.busy > 0) {
       const f = new T.Mesh(trackGeo, new T.MeshBasicMaterial({ color: new T.Color(busyCol(L.busy)).convertSRGBToLinear(), toneMapped: false }));
-      f.scale.set(w * Math.max(0.06, L.busy), 1.2, 1.2); f.position.set(L.x - w / 2 + f.scale.x / 2, y, L.z);
-      zoneGroups.vendor.add(f);
+      f.scale.set(w * Math.max(0.06, L.busy), 1.2, 1.2); f.position.x = -w / 2 + f.scale.x / 2; g.add(f);
     }
+    zoneGroups.vendor.add(g);
   }
   const floorTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,0.07)"; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); });
   floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping; floorTex.repeat.set(BW / 6, BD / 6);
