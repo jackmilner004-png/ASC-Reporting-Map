@@ -544,7 +544,7 @@ function buildInbound() {
     beginItem();
     loadedCage(z, x, zz, -PI / 2, 0.35 + R() * 0.65);           // gates face the doors
     hoverables.push({ kind: "cage", rec, zone: z, x, y: 0.85, z: zz, w: 0.86, h: 1.72, d: 0.76, parts: endItem(), lift: true });
-    if (isAged("cage", rec)) AGED_MARKS.push({ zone: z, x, y: 1.72, z: zz });
+    if (isAged("cage", rec)) AGED_MARKS.push({ zone: z, x, y: 1.72, z: zz, s: 0.5 });   // smaller over cages (Jack, 4 Dec)
   });
   return [["Bay doors", doorsIn], ["Cages in", cages.length], ["Cage spaces", cap], ["Lanes", IN.lanes], ["Aged over " + AGE_LIMIT.cage + "h", cages.filter(c => isAged("cage", c)).length]];
 }
@@ -854,7 +854,7 @@ function build() {
   const dotGeo = new T.SphereGeometry(0.14, 16, 12);
   const dotMat = new T.MeshBasicMaterial({ color: new T.Color("#f0566b").convertSRGBToLinear(), toneMapped: false });
   for (const a of AGED_MARKS) {
-    const dot = new T.Mesh(dotGeo, dotMat); dot.position.set(a.x, a.y + 0.35, a.z);
+    const dot = new T.Mesh(dotGeo, dotMat); dot.scale.setScalar(a.s || 1); dot.position.set(a.x, a.y + 0.35 * (a.s || 1), a.z);
     zoneGroups[a.zone].add(dot);
   }
   // Vendor bins: a "how busy" bar floating above each bin, length = units in the last full hour
