@@ -850,16 +850,12 @@ function build() {
     lamp.position.set(L.x, RAG_POLE + 0.18, L.z); halo.position.copy(lamp.position);
     zoneGroups.conveyor.add(lamp, halo);
   }
-  // Aged markers: a red pin with a soft halo floating above each aged cage or pallet
-  const pinGeo = new T.ConeGeometry(0.17, 0.36, 4), headGeo = new T.SphereGeometry(0.13, 14, 10), glowGeo = new T.SphereGeometry(0.34, 14, 10);
-  const pinCol = new T.Color("#f0566b").convertSRGBToLinear();
-  const pinMat = new T.MeshBasicMaterial({ color: pinCol, toneMapped: false }), glowMat = new T.MeshBasicMaterial({ color: pinCol, transparent: true, opacity: 0.12, depthWrite: false, toneMapped: false });
+  // Aged markers (Jack, 4 Dec: keep it discreet): a small red dot floating just above each aged cage or pallet
+  const dotGeo = new T.SphereGeometry(0.14, 16, 12);
+  const dotMat = new T.MeshBasicMaterial({ color: new T.Color("#f0566b").convertSRGBToLinear(), toneMapped: false });
   for (const a of AGED_MARKS) {
-    const g = new T.Group(); g.position.set(a.x, a.y + 0.7, a.z); g.scale.setScalar(1.5);
-    const cone = new T.Mesh(pinGeo, pinMat); cone.rotation.x = PI; cone.position.y = 0; g.add(cone);
-    const head = new T.Mesh(headGeo, pinMat); head.position.y = 0.24; g.add(head);
-    const glow = new T.Mesh(glowGeo, glowMat); glow.position.y = 0.2; g.add(glow);
-    zoneGroups[a.zone].add(g);
+    const dot = new T.Mesh(dotGeo, dotMat); dot.position.set(a.x, a.y + 0.35, a.z);
+    zoneGroups[a.zone].add(dot);
   }
   // Vendor bins: a "how busy" bar floating above each bin, length = units in the last full hour
   // against the busiest bin; colour steps from quiet slate to blue, amber for the busiest.
