@@ -56,7 +56,9 @@ window.ASC_LAYOUT = {
   storage: {
     guess: false,           // pallet racking along the south wall, in back-to-back pairs of rows
     rackRows: 4, bays: 25,  // 4 rows x 25 bays x 5 levels x 2 positions = 1,000 pallet spaces
-    beamLevels: [1.6, 3.2, 4.8, 6.4]   // beam heights; the floor is level L0
+    beamLevels: [1.6, 3.2, 4.8, 6.4],  // beam heights; the floor is level L0
+    firstShownBay: 11       // Jack, 4 Dec: the 3D view draws bays 11-25 only, beside vendor sort.
+                            // The data (locations, capacity, stock) still covers all 25 bays.
   },
 
   despatch: {

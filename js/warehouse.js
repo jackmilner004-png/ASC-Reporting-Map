@@ -472,21 +472,22 @@ const margin = 1.5, gapX = 4, gapZ = 3;
 const VS = (window.ASC_DATA && window.ASC_DATA.vendorSort) || { bins: [], hours: [] };
 const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 2.8, VS_EDGE = 0.9, VS_PITCH = 1.4, VS_WALK = 2.0;   // three long rows of bins and an end row
 
-const midW0 = Math.max(convW, 20, ST.bays * bayW + 2);
+const bay0 = Math.max(1, Math.min(ST.bays, ST.firstShownBay || 1)), shownBays = ST.bays - bay0 + 1;   // bays drawn in 3D
+const midW0 = Math.max(convW, 20);
 const dims = {
   inbound:  { w: inApron + IN.cagesPerLane * inSlot + 1.5, d: Math.max(IN.lanes * inLane + 2, doorsIn * 5.5) },
   despatch: { w: dsApron + DS.palletsPerLine * dsSlot + 1.5, d: Math.max(DS.lines * dsLane + 2, doorsOut * 5.5) },
   hangProc: { w: midW0, d: 3 + HG.rails * 1.8 + 1 },
   conveyor: { w: convW, d: takeOff * 2 + 1.5 },
   vendor:   { w: midW0, d: VS_EDGE * 2 + VS_BIN * 3 + (VS_LABEL + VS_AISLE) * 2 },
-  storage:  { w: midW0, d: rackWallAisle * 2 + rackPairs * (rackDepth * 2 + rackB2B) + (rackPairs - 1) * rackAisle },
+  storage:  { w: shownBays * bayW + 2, d: rackWallAisle * 2 + rackPairs * (rackDepth * 2 + rackB2B) + (rackPairs - 1) * rackAisle },
   hangStor: { w: HG.storageRailLength + 4, d: HG.storageRails * 1.1 + 2 },
   manual:   { w: MN.benchesPerRow * 2.5 + 6, d: MN.rows * 3.4 + 3 }
 };
 const westW = Math.max(dims.inbound.w, dims.despatch.w), midW = midW0, eastW = Math.max(dims.hangStor.w, dims.manual.w);
 const BW = margin + westW + gapX + midW + gapX + eastW + margin;
 const BD = margin * 2 + Math.max(dims.inbound.d + gapZ + dims.despatch.d,
-                                 dims.hangProc.d + dims.conveyor.d + dims.vendor.d + dims.storage.d + gapZ * 3,
+                                 dims.hangProc.d + dims.conveyor.d + Math.max(dims.vendor.d, dims.storage.d) + gapZ * 2,
                                  dims.hangStor.d + dims.manual.d + gapZ);
 const xW = margin, xM = xW + westW + gapX, xE = xM + midW + gapX;
 const zN = -BD + margin, zS = -margin;                          // usable north and south edges
@@ -495,7 +496,7 @@ const AREAS = {
   inbound:  R_(xW, westW, zN, dims.inbound.d),
   despatch: R_(xW, westW, zS - dims.despatch.d, dims.despatch.d),
   hangProc: R_(xM, midW, zN, dims.hangProc.d),
-  storage:  R_(xM, midW, zS - dims.storage.d, dims.storage.d),
+  storage:  R_(xM + midW - dims.storage.w, dims.storage.w, zS - Math.max(dims.vendor.d, dims.storage.d), Math.max(dims.vendor.d, dims.storage.d)),   // east of vendor sort
   hangStor: R_(xE, eastW, zN, dims.hangStor.d),
   manual:   R_(xE, eastW, zN + dims.hangStor.d + gapZ, zS - (zN + dims.hangStor.d + gapZ))
 };
@@ -506,10 +507,10 @@ const VS_ROWS = (() => { const n = k => VS.bins.filter(b => (b.location || "").s
   return { per, rowLen, runW: rowLen + 0.8 + VS_BIN }; })();
 {
   const convX0 = xM + (midW - convW) / 2 + 1;      // west end of the induction turn
-  AREAS.vendor = R_(convX0 - 1, VS_ROWS.runW + 2, AREAS.storage.z0 - gapZ - dims.vendor.d, dims.vendor.d);
+  AREAS.vendor = R_(convX0 - 1, VS_ROWS.runW + 2, AREAS.storage.z0, AREAS.storage.z1 - AREAS.storage.z0);   // same band as the racking
 }
 {
-  const top = AREAS.hangProc.z1 + gapZ, bot = AREAS.vendor.z0 - gapZ, d = Math.max(dims.conveyor.d, bot - top);
+  const top = AREAS.hangProc.z1 + gapZ, bot = Math.min(AREAS.vendor.z0, AREAS.storage.z0) - gapZ, d = Math.max(dims.conveyor.d, bot - top);
   AREAS.conveyor = R_(xM, midW, top, d);
 }
 const rects = {
@@ -750,7 +751,7 @@ function rackRowZ(row) {   // row 1-based -> { z, face } (face = +1 opens to the
   const pairC = r.z1 - rackWallAisle - rackDepth - rackB2B / 2 - p * (rackDepth * 2 + rackB2B + rackAisle);
   return { z: pairC + (south ? 1 : -1) * (rackDepth + rackB2B) / 2, face: south ? 1 : -1 };
 }
-function rackBayX(bay) { const r = AREAS.storage, cx = (r.x0 + r.x1) / 2; return cx + (bay - 1 - (ST.bays - 1) / 2) * bayW; }
+function rackBayX(bay) { return AREAS.storage.x0 + 1 + (bay - bay0 + 0.5) * bayW; }
 function stockPallet(zone, rec, x, y, zz, maxH) {
   put(zone, "pallet", { type: "uk" }, x, y, zz, PI / 2);
   const at = rot(x, zz, PI / 2);
@@ -767,19 +768,20 @@ function buildStorage() {
   const r = AREAS.storage, z = "storage";
   const levels = [0, ...ST.beamLevels], height = ST.beamLevels[ST.beamLevels.length - 1] + 1.4;
   const rows = ST.rackRows, bays = ST.bays, cap = rows * bays * levels.length * 2;
-  for (let row = 1; row <= rows; row++) for (let b = 1; b <= bays; b++) put(z, "rack", { levels: ST.beamLevels, height: +height.toFixed(2) }, rackBayX(b), 0, rackRowZ(row).z);
+  for (let row = 1; row <= rows; row++) for (let b = bay0; b <= bays; b++) put(z, "rack", { levels: ST.beamLevels, height: +height.toFixed(2) }, rackBayX(b), 0, rackRowZ(row).z);
   // painted location labels on the aisle floor every 5 bays
   let used = 0;
   for (const rec of RSTOCK.pallets) {
     const m = /R(\d+)-B(\d+)-L(\d+)-([AB])/.exec(rec.location || ""); if (!m) continue;
     const row = +m[1], bay = +m[2], li = +m[3], pos = m[4];
     if (row < 1 || row > rows || bay < 1 || bay > bays || li >= levels.length) continue;
+    used++;                                   // stats count every pallet, drawn or not
+    if (bay < bay0) continue;                 // bays before bay0 are not drawn
     const { z: zz, face } = rackRowZ(row), x = rackBayX(bay) + (pos === "A" ? -0.66 : 0.66), y = levels[li];
     const clear = (li + 1 < levels.length ? levels[li + 1] - 0.15 : y + 1.4) - y - 0.2;
     beginItem();
     const h = stockPallet(z, rec, x, y, zz, clear);
     hoverables.push({ kind: "stock", rec, zone: z, x, y: y + h / 2, z: zz, w: 1.06, h, d: 1.22, parts: endItem(), lift: true, slide: face });
-    used++;
   }
   ZONE_STATS_EXTRA.storage = { capacity: cap, used };
   return [["Rack rows", rows], ["Bays", rows * bays], ["Pallet spaces", cap], ["In use", used], ["Free", cap - used], ["Occupied", Math.round(100 * used / cap) + "%"]];
