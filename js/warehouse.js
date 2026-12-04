@@ -502,8 +502,8 @@ const AREAS = {
 // vendor sort sits just north of the racking, its west edge in line with the start of the conveyor
 // (Jack, 4 Dec); the area is only as wide as the bins.
 const VS_ROWS = (() => { const n = k => VS.bins.filter(b => (b.location || "").slice(3, 4) === k).length;
-  const per = Math.max(n("A"), n("C"), n("B") - 1), bLast = per * VS_PITCH + VS_WALK + VS_PITCH / 2;
-  return { per, bLast, runW: bLast + VS_BIN / 2 + 1.0 + VS_BIN }; })();
+  const per = Math.max(n("A"), n("B"), n("C")), rowLen = per * VS_PITCH;
+  return { per, rowLen, runW: rowLen + 0.8 + VS_BIN }; })();
 {
   const convX0 = xM + (midW - convW) / 2 + 1;      // west end of the induction turn
   AREAS.vendor = R_(convX0 - 1, VS_ROWS.runW + 2, AREAS.storage.z0 - gapZ - dims.vendor.d, dims.vendor.d);
@@ -634,7 +634,7 @@ function buildVendor() {
   const rowsOf = k => VS.bins.filter(b => (b.location || "").slice(3, 4) === k);
   const A = rowsOf("A"), B = rowsOf("B"), Cc = rowsOf("C"), Dd = rowsOf("D");
   // row B: a walkway through it before its last pallet (Jack, 4 Dec), so it runs one pallet past A and C
-  const { per, bLast } = VS_ROWS, x0 = r.x0 + 1, xEnd = x0 + bLast + VS_BIN / 2 + 1.0 + VS_BIN / 2;
+  const { rowLen } = VS_ROWS, x0 = r.x0 + 1, xEnd = x0 + rowLen + 0.8 + VS_BIN / 2;
   const zA = r.z0 + VS_EDGE + VS_BIN / 2;
   const a1 = [zA + VS_BIN / 2, zA + VS_BIN / 2 + VS_LABEL * 2 + VS_AISLE];       // aisle 1 span (labels both sides)
   const zB = a1[1] + VS_BIN / 2;
@@ -659,11 +659,11 @@ function buildVendor() {
   };
   const rowX = k => x0 + (k + 0.5) * VS_PITCH;
   A.forEach((b, k) => place(b, rowX(k), zA, [0, 1]));
-  B.forEach((b, k) => place(b, k === B.length - 1 && B.length > per ? x0 + bLast : rowX(k), zB, [0, -1]));
+  B.forEach((b, k) => place(b, rowX(k), zB, [0, -1]));
   Cc.forEach((b, k) => place(b, rowX(k), zC, [0, -1]));
-  // end row: two bins across the east end of each aisle
-  const ends = [a1[0] + 0.25 + (a1[1] - a1[0]) * 0.27, a1[1] - 0.25 - (a1[1] - a1[0]) * 0.27, a2[0] + (a2[1] - a2[0]) * 0.27, a2[1] - (a2[1] - a2[0]) * 0.27];
-  Dd.forEach((b, k) => place(b, xEnd, ends[k % ends.length], [-1, 0]));
+  // end row D across the east end, all facing west (Jack, 4 Dec), spread evenly between rows A and C
+  const dz0 = zA + VS_BIN / 2 + 0.9, dz1 = zC - VS_BIN / 2 - 0.9;
+  Dd.forEach((b, k) => place(b, xEnd, Dd.length > 1 ? dz0 + (dz1 - dz0) * k / (Dd.length - 1) : (dz0 + dz1) / 2, [-1, 0]));
   const vendors = VS.bins.filter(b => b.vendor).length;
   return [["Vendor bins", VS.bins.length], ["Vendors", vendors], ["Units today", units], ["Drops today", drops]];
 }
