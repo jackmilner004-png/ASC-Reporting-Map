@@ -470,7 +470,7 @@ const rackDepth = 1.1, rackB2B = 0.1, rackAisle = 3.2, rackWallAisle = 2.0;   //
 const rackPairs = Math.ceil(ST.rackRows / 2), bayW = 2.75;
 const margin = 1.5, gapX = 4, gapZ = 3;
 const VS = (window.ASC_DATA && window.ASC_DATA.vendorSort) || { bins: [], hours: [] };
-const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 2.8, VS_EDGE = 0.9, VS_PITCH = 1.4;   // three long rows of bins and an end row
+const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 2.8, VS_EDGE = 0.9, VS_PITCH = 1.4, VS_WALK = 2.0;   // three long rows of bins and an end row
 
 const midW0 = Math.max(convW, 20, ST.bays * bayW + 2);
 const dims = {
@@ -499,8 +499,15 @@ const AREAS = {
   hangStor: R_(xE, eastW, zN, dims.hangStor.d),
   manual:   R_(xE, eastW, zN + dims.hangStor.d + gapZ, zS - (zN + dims.hangStor.d + gapZ))
 };
-// vendor sort sits just north of the racking; the conveyor fills the space between it and hanging
-AREAS.vendor = R_(xM, midW, AREAS.storage.z0 - gapZ - dims.vendor.d, dims.vendor.d);
+// vendor sort sits just north of the racking, its west edge in line with the start of the conveyor
+// (Jack, 4 Dec); the area is only as wide as the bins.
+const VS_ROWS = (() => { const n = k => VS.bins.filter(b => (b.location || "").slice(3, 4) === k).length;
+  const per = Math.max(n("A"), n("C"), n("B") - 1), bLast = per * VS_PITCH + VS_WALK + VS_PITCH / 2;
+  return { per, bLast, runW: bLast + VS_BIN / 2 + 1.0 + VS_BIN }; })();
+{
+  const convX0 = xM + (midW - convW) / 2 + 1;      // west end of the induction turn
+  AREAS.vendor = R_(convX0 - 1, VS_ROWS.runW + 2, AREAS.storage.z0 - gapZ - dims.vendor.d, dims.vendor.d);
+}
 {
   const top = AREAS.hangProc.z1 + gapZ, bot = AREAS.vendor.z0 - gapZ, d = Math.max(dims.conveyor.d, bot - top);
   AREAS.conveyor = R_(xM, midW, top, d);
@@ -626,8 +633,8 @@ function buildVendor() {
   const r = AREAS.vendor, z = "vendor";
   const rowsOf = k => VS.bins.filter(b => (b.location || "").slice(3, 4) === k);
   const A = rowsOf("A"), B = rowsOf("B"), Cc = rowsOf("C"), Dd = rowsOf("D");
-  const per = Math.max(A.length, B.length, Cc.length), runW = per * VS_PITCH + 0.6 + VS_BIN + 0.4;
-  const x0 = (r.x0 + r.x1) / 2 - runW / 2, xEnd = x0 + per * VS_PITCH + 0.6 + VS_BIN / 2;
+  // row B: a walkway through it before its last pallet (Jack, 4 Dec), so it runs one pallet past A and C
+  const { per, bLast } = VS_ROWS, x0 = r.x0 + 1, xEnd = x0 + bLast + VS_BIN / 2 + 1.0 + VS_BIN / 2;
   const zA = r.z0 + VS_EDGE + VS_BIN / 2;
   const a1 = [zA + VS_BIN / 2, zA + VS_BIN / 2 + VS_LABEL * 2 + VS_AISLE];       // aisle 1 span (labels both sides)
   const zB = a1[1] + VS_BIN / 2;
@@ -652,7 +659,7 @@ function buildVendor() {
   };
   const rowX = k => x0 + (k + 0.5) * VS_PITCH;
   A.forEach((b, k) => place(b, rowX(k), zA, [0, 1]));
-  B.forEach((b, k) => place(b, rowX(k), zB, [0, -1]));
+  B.forEach((b, k) => place(b, k === B.length - 1 && B.length > per ? x0 + bLast : rowX(k), zB, [0, -1]));
   Cc.forEach((b, k) => place(b, rowX(k), zC, [0, -1]));
   // end row: two bins across the east end of each aisle
   const ends = [a1[0] + 0.25 + (a1[1] - a1[0]) * 0.27, a1[1] - 0.25 - (a1[1] - a1[0]) * 0.27, a2[0] + (a2[1] - a2[0]) * 0.27, a2[1] - (a2[1] - a2[0]) * 0.27];
