@@ -31,11 +31,12 @@ function canvasTex(w, h, draw) {
 const ZONES = [
   { id: "inbound",  name: "Inbound",             color: "#3b7fc4", key: "1" },
   { id: "conveyor", name: "Conveyor processing", color: "#e0a800", key: "2" },
-  { id: "manual",   name: "Manual processing",   color: "#2f9e6e", key: "3" },
-  { id: "hanging",  name: "Hanging processing",  color: "#8a5cc9", key: "4" },
-  { id: "hangstore", name: "Hanging storage",    color: "#26a6c2", key: "5" },
-  { id: "storage",  name: "Storage",             color: "#cf5f34", key: "6" },
-  { id: "despatch", name: "Despatch",            color: "#c93a6a", key: "7" }
+  { id: "vendor",   name: "Vendor sort",         color: "#b98a52", key: "3" },
+  { id: "manual",   name: "Manual processing",   color: "#2f9e6e", key: "4" },
+  { id: "hanging",  name: "Hanging processing",  color: "#8a5cc9", key: "5" },
+  { id: "hangstore", name: "Hanging storage",    color: "#26a6c2", key: "6" },
+  { id: "storage",  name: "Storage",             color: "#cf5f34", key: "7" },
+  { id: "despatch", name: "Despatch",            color: "#c93a6a", key: "8" }
 ];
 const Z = Object.fromEntries(ZONES.map(z => [z.id, z]));
 
@@ -58,7 +59,10 @@ const M = {
   label: std("#f4f4f1", { roughness: 0.7 }),
   belt: std("#0d0f11", { roughness: 0.8 }),                         // matches the library conveyor
   convFrame: std("#5f6a73", { metalness: 0.5, roughness: 0.45 }),
-  leg: std("#4b545b", { metalness: 0.5, roughness: 0.5 })
+  leg: std("#4b545b", { metalness: 0.5, roughness: 0.5 }),
+  card: std("#93673e", { roughness: 0.85 }),                        // vendor sort bins (cardboard)
+  cardDark: std("#7a5534", { roughness: 0.9 }),
+  cardFill: std("#7d6a58", { roughness: 0.9 })
 };
 const STRIPE = canvasTex(64, 256, (g, w, h) => {
   g.fillStyle = "#f2b705"; g.fillRect(0, 0, w, h); g.fillStyle = "#16181b";
@@ -95,6 +99,20 @@ const SITE = {
     g.add(bx(trayW, 0.1, 0.02, M.yellow, 0, h2 + 0.05, L + 0.5));
     for (const sx of [-1, 1]) g.add(bx(0.02, 0.1, 0.5, M.steel, sx * trayW / 2, h2 + 0.05, L + 0.25));
     for (const sx of [-1, 1]) { g.add(bx(0.04, h2, 0.04, M.frame, sx * (trayW / 2 - 0.1), h2 / 2, L + 0.3)); g.add(bx(0.04, h1 - 0.1, 0.04, M.frame, sx * 0.27, (h1 - 0.1) / 2, 0.2)); }
+    return g;
+  },
+  /* Vendor sort bin: open-fronted cardboard bulk bin (no pallet), front faces +Z with a
+     low middle panel so items can be dropped in; contents rise with p.fill (0-1). */
+  vendorBin(p) {
+    const g = new T.Group(), W = 1.14, D = 0.94, H = 1.2, t = 0.02, f = p.fill || 0;
+    g.add(bx(W, t, D, M.cardDark, 0, t / 2, 0));
+    g.add(bx(W, H, t, M.card, 0, H / 2, -D / 2 + t / 2));
+    for (const sx of [-1, 1]) {
+      g.add(bx(t, H, D, M.card, sx * (W / 2 - t / 2), H / 2, 0));
+      g.add(bx(0.24, H, t, M.card, sx * (W / 2 - 0.12), H / 2, D / 2 - t / 2));
+    }
+    g.add(bx(W - 0.48, 0.52, t, M.card, 0, 0.26, D / 2 - t / 2));
+    if (f > 0) g.add(bx(W - 0.06, f * (H - 0.1), D - 0.06, M.cardFill, 0, t + f * (H - 0.1) / 2, 0));
     return g;
   },
   /* Status beacon pole: thin post with a base plate and a lamp housing on top. */
@@ -451,6 +469,8 @@ const dsLane = 1.5, dsSlot = 1.35, dsApron = 5;               // despatch pallet
 const rackDepth = 1.1, rackB2B = 0.1, rackAisle = 3.2, rackWallAisle = 2.0;   // back-to-back pairs of rack rows
 const rackPairs = Math.ceil(ST.rackRows / 2), bayW = 2.75;
 const margin = 1.5, gapX = 4, gapZ = 3;
+const VS = (window.ASC_DATA && window.ASC_DATA.vendorSort) || { bins: [], hours: [] };
+const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 3.0, VS_EDGE = 1.2, VS_PITCH = 1.5, VS_CROSS = 3;   // two facing rows of bins
 
 const midW0 = Math.max(convW, 20, ST.bays * bayW + 2);
 const dims = {
@@ -458,6 +478,7 @@ const dims = {
   despatch: { w: dsApron + DS.palletsPerLine * dsSlot + 1.5, d: Math.max(DS.lines * dsLane + 2, doorsOut * 5.5) },
   hangProc: { w: midW0, d: 3 + HG.rails * 1.8 + 1 },
   conveyor: { w: convW, d: takeOff * 2 + 1.5 },
+  vendor:   { w: midW0, d: VS_EDGE * 2 + VS_BIN * 2 + VS_LABEL * 2 + VS_AISLE },
   storage:  { w: midW0, d: rackWallAisle * 2 + rackPairs * (rackDepth * 2 + rackB2B) + (rackPairs - 1) * rackAisle },
   hangStor: { w: HG.storageRailLength + 4, d: HG.storageRails * 1.1 + 2 },
   manual:   { w: MN.benchesPerRow * 2.5 + 6, d: MN.rows * 3.4 + 3 }
@@ -465,7 +486,7 @@ const dims = {
 const westW = Math.max(dims.inbound.w, dims.despatch.w), midW = midW0, eastW = Math.max(dims.hangStor.w, dims.manual.w);
 const BW = margin + westW + gapX + midW + gapX + eastW + margin;
 const BD = margin * 2 + Math.max(dims.inbound.d + gapZ + dims.despatch.d,
-                                 dims.hangProc.d + dims.conveyor.d + dims.storage.d + gapZ * 2,
+                                 dims.hangProc.d + dims.conveyor.d + dims.vendor.d + dims.storage.d + gapZ * 3,
                                  dims.hangStor.d + dims.manual.d + gapZ);
 const xW = margin, xM = xW + westW + gapX, xE = xM + midW + gapX;
 const zN = -BD + margin, zS = -margin;                          // usable north and south edges
@@ -478,13 +499,15 @@ const AREAS = {
   hangStor: R_(xE, eastW, zN, dims.hangStor.d),
   manual:   R_(xE, eastW, zN + dims.hangStor.d + gapZ, zS - (zN + dims.hangStor.d + gapZ))
 };
-{ // conveyor sits centred between hanging and racking
-  const top = AREAS.hangProc.z1 + gapZ, bot = AREAS.storage.z0 - gapZ, d = Math.max(dims.conveyor.d, bot - top);
+// vendor sort sits just north of the racking; the conveyor fills the space between it and hanging
+AREAS.vendor = R_(xM, midW, AREAS.storage.z0 - gapZ - dims.vendor.d, dims.vendor.d);
+{
+  const top = AREAS.hangProc.z1 + gapZ, bot = AREAS.vendor.z0 - gapZ, d = Math.max(dims.conveyor.d, bot - top);
   AREAS.conveyor = R_(xM, midW, top, d);
 }
 const rects = {
   inbound: [AREAS.inbound], despatch: [AREAS.despatch], conveyor: [AREAS.conveyor],
-  manual: [AREAS.manual], hanging: [AREAS.hangProc], hangstore: [AREAS.hangStor], storage: [AREAS.storage]
+  vendor: [AREAS.vendor], manual: [AREAS.manual], hanging: [AREAS.hangProc], hangstore: [AREAS.hangStor], storage: [AREAS.storage]
 };
 /* Door centres along the west wall (z), inbound doors first. */
 const doorZ = [];
@@ -586,6 +609,44 @@ function buildConveyor() {
 }
 
 /* ---------- Despatch: pallets of 24 totes in lanes off the west-wall doors ---------- */
+/* ---------- Vendor sort: dropship returns sorted into one cardboard bin per vendor ----------
+   Two rows face a central aisle (row A north, row B south), split by a cross aisle. Each bin
+   sits on a pallet with a floor label in front and a "how busy" bar above it. */
+const VBIN_LAMPS = [];
+const vsLabelTex = canvasTex(128, 80, (g, w, h) => {
+  g.fillStyle = "#121417"; g.fillRect(0, 0, w, h); g.fillStyle = "#f4f4f1"; g.fillRect(8, 8, w - 16, h - 16);
+  g.fillStyle = "#2a2d31"; g.fillRect(16, 18, 34, 10); g.fillRect(16, 36, w - 32, 6); g.fillRect(16, 50, w - 52, 6);
+});
+const VS_MAX_BUSY = Math.max(1, ...VS.bins.map(b => (b.hourly && b.hourly.length > 1 ? b.hourly[b.hourly.length - 2] : 0)));
+const vsBusy = b => (b.hourly && b.hourly.length > 1 ? b.hourly[b.hourly.length - 2] : 0);   // last full hour
+function buildVendor() {
+  const r = AREAS.vendor, z = "vendor", zc = (r.z0 + r.z1) / 2;
+  const per = Math.ceil(VS.bins.length / 2), half = Math.ceil(per / 2);
+  const runW = per * VS_PITCH + VS_CROSS, x0 = (r.x0 + r.x1) / 2 - runW / 2;
+  const maxBusy = Math.max(1, ...VS.bins.map(vsBusy));
+  const labelMat = std("#ffffff", { map: vsLabelTex, roughness: 0.7 });
+  let units = 0, drops = 0, nearFull = 0;
+  VS.bins.forEach((b, i) => {
+    const row = i < per ? 0 : 1, k = i % per;
+    const x = x0 + (k + 0.5) * VS_PITCH + (k >= half ? VS_CROSS : 0);
+    const face = row === 0 ? 1 : -1;                               // fronts open onto the aisle
+    const zz = zc - face * (VS_AISLE / 2 + VS_LABEL + VS_BIN / 2);
+    const fill = Math.min(1, (b.inBin || 0) / (b.capacity || 1));
+    beginItem();
+    put(z, "pallet", { type: "uk" }, x, 0, zz, PI / 2);
+    put(z, "vendorBin", { fill: Math.round(fill * 10) / 10 }, x, 0.15, zz, face > 0 ? 0 : PI);
+    const parts = endItem();
+    const lab = new T.Mesh(new T.PlaneGeometry(0.62, 0.38), labelMat);
+    lab.rotation.x = -PI / 2; lab.rotation.z = face > 0 ? 0 : PI; lab.position.set(x, 0.007, zz + face * (VS_BIN / 2 + VS_LABEL / 2));
+    addStatic(z, lab);
+    VBIN_LAMPS.push({ x, z: zz, b, busy: vsBusy(b) / maxBusy });
+    hoverables.push({ kind: "vbin", rec: b, zone: z, x, y: 0.8, z: zz, w: 1.2, h: 1.6, d: 1.05, parts, lift: true });
+    units += b.unitsToday || 0; drops += b.drops || 0; if (fill >= 0.85) nearFull++;
+  });
+  ZONE_STATS_EXTRA.vendor = { units, drops, nearFull };
+  const vendors = VS.bins.filter(b => b.vendor).length;
+  return [["Vendor bins", VS.bins.length], ["Vendors", vendors], ["Units today", units], ["Drops today", drops]];
+}
 function buildDespatch() {
   const r = AREAS.despatch, z = "despatch";
   for (let i = 0; i < doorsOut; i++) put(z, "door", { w: D.width, h: D.height, n: doorsIn + i + 1, kind: "out" }, 0, 0, doorZ[doorsIn + i], -PI / 2);
@@ -705,10 +766,11 @@ function buildStorage() {
 }
 const ZONE_STATS_EXTRA = {};
 
-const BUILD = { inbound: buildInbound, conveyor: buildConveyor, manual: buildManual, hanging: buildHanging, hangstore: buildHangStore, storage: buildStorage, despatch: buildDespatch };
+const BUILD = { inbound: buildInbound, conveyor: buildConveyor, vendor: buildVendor, manual: buildManual, hanging: buildHanging, hangstore: buildHangStore, storage: buildStorage, despatch: buildDespatch };
 const ZONE_TEXT = {   // kept to one or two lines in the panel
   inbound: "Roll cages arriving through the west-wall inbound doors.",
   conveyor: `Induction belt feeding a ${CV.sorterHeight} m loop sorter, ${CV.chutes} chutes and ${CV.chutes * CV.benchesPerChute} pack benches.`,
+  vendor: "Dropship returns sorted into one bin per vendor. Bars show how busy each bin is.",
   manual: "Benches for oversized, damaged or hard-to-grade returns.",
   hanging: "Garment rails along the back wall with processing benches.",
   hangstore: "Dense garment rails. Each garment has an ID and a slot (HS-R03-S041).",
@@ -751,11 +813,25 @@ function build() {
   // and they keep their colour when the conveyor is dimmed.
   const lampGeo = new T.CylinderGeometry(0.13, 0.13, 0.26, 16), haloGeo = new T.SphereGeometry(0.34, 16, 12);
   for (const L of CHUTE_LAMPS) {
-    const col = new T.Color(RAG[L.rec.status].c);
+    const col = new T.Color(RAG[L.rec.status].c).convertSRGBToLinear();   // unlit, so match the CSS colour
     const lamp = new T.Mesh(lampGeo, new T.MeshBasicMaterial({ color: col, toneMapped: false }));
     const halo = new T.Mesh(haloGeo, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
     lamp.position.set(L.x, RAG_POLE + 0.18, L.z); halo.position.copy(lamp.position);
     zoneGroups.conveyor.add(lamp, halo);
+  }
+  // Vendor bins: a "how busy" bar floating above each bin, length = units in the last full hour
+  // against the busiest bin; colour steps from quiet slate to blue, amber for the busiest.
+  const trackGeo = new T.BoxGeometry(1, 0.16, 0.16), trackMat = new T.MeshBasicMaterial({ color: new T.Color("#141a26").convertSRGBToLinear(), transparent: true, opacity: 0.75, toneMapped: false });
+  const busyCol = v => v >= 0.85 ? "#f2a93b" : v >= 0.45 ? "#4f86ff" : "#7d8fb3";
+  for (const L of VBIN_LAMPS) {
+    const y = 0.15 + 1.2 + 0.55, w = 1.1;
+    const tr = new T.Mesh(trackGeo, trackMat); tr.scale.x = w; tr.position.set(L.x, y, L.z);
+    zoneGroups.vendor.add(tr);
+    if (L.busy > 0) {
+      const f = new T.Mesh(trackGeo, new T.MeshBasicMaterial({ color: new T.Color(busyCol(L.busy)).convertSRGBToLinear(), toneMapped: false }));
+      f.scale.set(w * Math.max(0.06, L.busy), 1.2, 1.2); f.position.set(L.x - w / 2 + f.scale.x / 2, y, L.z);
+      zoneGroups.vendor.add(f);
+    }
   }
   const floorTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,0.07)"; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); });
   floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping; floorTex.repeat.set(BW / 6, BD / 6);
@@ -959,6 +1035,7 @@ const NAV_ICON = {
   all: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.5"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.5"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.5"/>',
   inbound: '<path d="M3 12h11M10 8l4 4-4 4"/><path d="M17 4h2.5A1.5 1.5 0 0 1 21 5.5v13a1.5 1.5 0 0 1-1.5 1.5H17"/>',
   conveyor: '<rect x="2.5" y="8" width="19" height="8" rx="4"/><circle cx="6.5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="17.5" cy="12" r="1.3"/>',
+  vendor: '<path d="M4 6h4.5l3.5 5 3.5-5H20v12H4z"/><path d="M3 20.5h18"/>',
   manual: '<path d="M3 10h18M5 10v9M19 10v9"/><rect x="8" y="5" width="8" height="5" rx="1"/>',
   hanging: '<path d="M12 7a2 2 0 1 1 2-2"/><path d="M12 7v1.5L3.5 15a1.2 1.2 0 0 0 .8 2h15.4a1.2 1.2 0 0 0 .8-2L12 8.5"/>',
   hangstore: '<path d="M3 5h18M3 12h18"/><path d="M6 5v4M9.5 5v4M13 5v4M16.5 5v4M6 12v5M9.5 12v5M13 12v5M16.5 12v5"/>',
@@ -1344,11 +1421,11 @@ function skuTable(skus, limit) {
   return `<table class="skus">${show.map(s => `<tr><td class="sku">${esc(s.sku)}</td><td>${esc(s.description || "")}</td><td class="q">×${esc(s.qty)}</td></tr>`).join("")}</table>
     ${skus.length > show.length ? `<div class="tip-more">+ ${skus.length - show.length} more SKUs</div>` : ""}`;
 }
-const KIND = { chute: "Chute", cage: "Inbound cage", pallet: "Despatch pallet", bench: "Pack bench", stock: "Storage pallet", garment: "Hanging garment" };
+const KIND = { vbin: "Vendor bin", chute: "Chute", cage: "Inbound cage", pallet: "Despatch pallet", bench: "Pack bench", stock: "Storage pallet", garment: "Hanging garment" };
 const owner = r => r.type === "dropship" ? r.vendor || "Dropship" : r.type === "jobber" ? "Jobber (grade C)" : "Consumables";
 const stockUnits = r => r.totes ? r.totes.reduce((a, t) => a + t.lines.reduce((b, l) => b + (+l.qty || 0), 0), 0) : (r.lines || []).reduce((a, l) => a + (+l.qty || 0), 0);
 function head(h, closable) {
-  const r = h.rec, id = h.kind === "bench" ? "Bench " + r.bench : h.kind === "chute" ? "Chute " + r.chute : (r.id || "No ID");
+  const r = h.rec, id = h.kind === "bench" ? "Bench " + r.bench : h.kind === "chute" ? "Chute " + r.chute : h.kind === "vbin" ? r.location : (r.id || "No ID");
   return `<div class="tip-h"><span class="tip-k">${KIND[h.kind]}</span><b>${esc(id)}</b>${closable ? `<button class="x" aria-label="Close" data-close>×</button>` : ""}</div>`;
 }
 const dl = rows => `<dl>${rows.filter(([, v]) => v != null && v !== "").map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;
@@ -1359,8 +1436,23 @@ function chuteHTML(h, full) {
   if (full) rows.push(["Units today", n0(b.reduce((a, x) => a + (+x.units || 0), 0))]);
   return head(h, full).replace("</b>", "</b>" + ragTag(r.status)) + dl(rows) + (full ? "" : `<div class="tip-hint">Click for details</div>`);
 }
+function vbinHours(labels, vals) {
+  const max = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals));
+  return `<div class="vb-hrs" role="img" aria-label="Units dropped per hour: ${labels.map((l, j) => `${l}:00 ${vals[j]}`).join(", ")}">${vals.map((v, j) => `<span class="${j === top ? "top" : ""}" title="${labels[j]}:00 · ${v} units"><em>${v}</em><i style="height:${Math.max(3, 100 * v / max).toFixed(1)}%"></i><b>${labels[j]}</b></span>`).join("")}</div>`;
+}
+function vbinHTML(h, full) {
+  const r = h.rec, fill = Math.round(100 * (r.inBin || 0) / (r.capacity || 1)), busy = vsBusy(r);
+  const lvl = busy >= 0.85 * VS_MAX_BUSY ? "Very busy" : busy >= 0.45 * VS_MAX_BUSY ? "Busy" : busy > 0 ? "Quiet" : "Idle";
+  const rows = [["Vendor", r.vendor || "Spare bin"], ["In the bin", `${n0(r.inBin)} units · ${fill}% full`], ["Dropped today", `${n0(r.unitsToday)} units · ${n0(r.drops)} drops`], ["Last hour", `${n0(busy)} units · ${lvl}`]];
+  if (!full) return head(h) + dl(rows) + `<div class="tip-hint">Click for hourly volume</div>`;
+  rows.push(["Last drop", r.lastDropAt ? hhmm(r.lastDropAt) : null], ["Last emptied", r.emptiedAt ? hhmm(r.emptiedAt) : null], ["Bin ID", r.id]);
+  const hrs = (VS.hours || []).map(t => t.slice(0, 2));
+  return head(h, true) + `<div class="vb-fill" style="--f:${fill}%"><span></span></div>` + dl(rows)
+    + `<div class="tip-s">Units dropped per hour</div>` + vbinHours(hrs, r.hourly || []);
+}
 function compactHTML(h) {
   const r = h.rec;
+  if (h.kind === "vbin") return vbinHTML(h, false);
   if (h.kind === "chute") return chuteHTML(h, false);
   if (h.kind === "stock") return head(h) + dl([[r.type === "dropship" ? "Vendor" : "Stock", owner(r)], ["Location", r.location], [r.totes ? "Totes" : "Units", r.totes ? r.totes.length : n0(stockUnits(r))]]) + `<div class="tip-hint">Click for totes and SKUs</div>`;
   if (h.kind === "garment") return head(h) + dl([["SKU", r.sku], ["Location", r.location], ["Stock", owner(r)]]) + `<div class="tip-hint">Click for details</div>`;
@@ -1372,6 +1464,7 @@ function compactHTML(h) {
 function fullHTML(h) {
   const r = h.rec, skus = Array.isArray(r.skus) ? r.skus : [], units = skus.reduce((a, s) => a + (+s.qty || 0), 0);
   if (h.kind === "chute") return chuteHTML(h, true);
+  if (h.kind === "vbin") return vbinHTML(h, true);
   if (h.kind === "bench") {
     if (r.missing) return head(h, true) + `<p class="tip-hint">No output data for this bench.</p>`;
     return head(h, true) + dl([["Chute", r.chute], ["Operator", r.operator], ["Status", r.status], ["Units today", n0(r.units)], ["Units per hour", r.unitsPerHour], ["Last item", r.lastItemAt ? fmtTime(r.lastItemAt) : null]])
@@ -1530,7 +1623,7 @@ const hm2 = h => h >= 1 ? `${Math.floor(h)}h ${String(Math.round((h % 1) * 60)).
 const hhmm = t => esc(fmtTime(t).split(", ").pop());
 function buildInsights() {
   const out = [], idx = new Map();
-  hoverables.forEach((h, i) => { if (h.kind === "chute") idx.set("CH" + h.rec.chute, i); else if (h.rec && (h.rec.id || h.rec.bench)) idx.set(h.kind === "bench" ? "B" + h.rec.bench : h.rec.id, i); });
+  hoverables.forEach((h, i) => { if (h.kind === "chute") idx.set("CH" + h.rec.chute, i); else if (h.kind === "vbin") idx.set("VB" + h.rec.id, i); else if (h.rec && (h.rec.id || h.rec.bench)) idx.set(h.kind === "bench" ? "B" + h.rec.bench : h.rec.id, i); });
   const add = o => out.push({ ...o, at: o.ref != null ? idx.get(o.ref) : undefined });
   // Inbound: cages receipted but still waiting to go onto the conveyor
   const CAGE_H = 8;
@@ -1547,6 +1640,12 @@ function buildInsights() {
       title: `Bench ${b.bench} grading ${Math.round(c * 100)}% as C`, msg: `${n0(g.C)} of ${n0(tot)} units graded C today${b.operator ? " by " + esc(b.operator) : ""}. Site average is ${pct(INS_AVG_C, 1)}. Check grading.` });
     if (inv >= 0.25) add({ id: "bench-inv-" + b.bench, sev: "med", area: "conveyor", ref: "B" + b.bench, t: b.lastItemAt,
       title: `Bench ${b.bench} sending ${Math.round(inv * 100)}% for investigation`, msg: `${n0(b.investigate)} of ${n0(b.units)} units sent for further investigation today${b.operator ? " by " + esc(b.operator) : ""}.` });
+  }
+  // Vendor sort: bins that need emptying
+  for (const b of VS.bins) {
+    const f = (b.inBin || 0) / (b.capacity || 1);
+    if (b.vendor && f >= 0.85) add({ id: "vbin-full-" + b.id, sev: f >= 1 ? "high" : "med", area: "vendor", ref: "VB" + b.id, t: b.lastDropAt,
+      title: `${esc(b.vendor)} bin ${f >= 1 ? "full" : Math.round(f * 100) + "% full"}`, msg: `${b.location} holds ${n0(b.inBin)} of ${n0(b.capacity)} units. Swap the bin before drops back up at vendor sort.` });
   }
   // Conveyor: chutes closed or nearly full (RAG beacons)
   for (const c of Object.values(CHUTE_DATA)) {
@@ -1690,6 +1789,7 @@ function buildIndex() {
     const rc = h.rec;
     if (h.kind === "cage") add("Cage", rc.id, (rc.origin || "Inbound") + (rc.trailer ? " · " + rc.trailer : ""), () => goItem(i));
     else if (h.kind === "pallet") add("Pallet", rc.id, rc.route + " · lane " + rc.lane, () => goItem(i));
+    else if (h.kind === "vbin") add("Vendor bin", rc.location, (rc.vendor || "Spare bin") + " · " + n0(rc.unitsToday) + " units today", () => goItem(i), (rc.vendor || "") + " " + rc.id);
     else if (h.kind === "chute") add("Chute", "Chute " + rc.chute, RAG[rc.status].label + (rc.reason ? " · " + rc.reason : ""), () => goItem(i), rc.status);
     else if (h.kind === "bench") add("Bench", "Bench " + rc.bench, (rc.status || "") + (rc.operator ? " · " + rc.operator : ""), () => goItem(i), rc.operator || "");
     else if (h.kind === "stock") add("Pallet", rc.id, owner(rc) + " · " + rc.location, () => goStock("storage", rc.id), rc.location);

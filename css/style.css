@@ -492,3 +492,14 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
   .ch-key { margin-top: 7px; }
   .insights { min-height: 170px; }
 }
+
+/* Vendor bin card: fill gauge under the header */
+.vb-fill { height: 6px; border-radius: 99px; background: var(--col-trk); margin: 2px 0 10px; overflow: hidden; }
+.vb-fill span { display: block; height: 100%; width: var(--f); border-radius: 99px; background: linear-gradient(90deg, var(--main), var(--main-hi)); }
+.vb-hrs { display: flex; gap: 6px; height: 120px; padding-top: 4px; }
+.vb-hrs span { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 4px; min-width: 0; }
+.vb-hrs i { display: block; width: 100%; max-width: 22px; border-radius: 99px; background: var(--col); }
+.vb-hrs .top i { background: linear-gradient(to top, var(--main), var(--main-hi)); box-shadow: 0 0 12px color-mix(in srgb, var(--main-hi) 55%, transparent); }
+.vb-hrs em { font: 600 10px var(--f-mono); font-style: normal; color: var(--muted); }
+.vb-hrs .top em { color: var(--ink); }
+.vb-hrs b { font: 500 10px var(--f-mono); color: var(--muted); }

@@ -12,7 +12,8 @@ Opening the file straight from disk (`file://`) also works in most browsers.
 ## Using the map
 
 - The view opens as an eagle-eye shot from the door side of the building, angled down.
-- The buttons along the top frame one section and grey out the others: View all, Inbound, Conveyor processing, Manual processing, Hanging processing, Hanging storage, Storage, Despatch. Keys 0–7 do the same.
+- The buttons along the top frame one section and grey out the others: View all, Inbound, Conveyor processing, Vendor sort, Manual processing, Hanging processing, Hanging storage, Storage, Despatch. Keys 0–8 do the same.
+- Vendor sort (between the conveyor and storage): one cardboard bin on a pallet per dropship vendor, in two facing rows with floor labels. A bar above each bin shows how busy it is (units dropped in the last full hour, amber for the busiest). Hover or click a bin for units in the bin, fill %, units and drops today and an hourly chart. Sample data in `ASC_DATA.vendorSort`.
 - Storage and Hanging storage open a wide detail panel (about 75% of the screen): stockholding cards (Jobber grade C, dropship vendors, consumables, capacity), split charts, and a searchable, sortable table of every SKU line with its tote, pallet or garment ID, location, delivered date and scanned-into-location date. Click a row to pull that pallet out of the rack in the 3D view.
 - Stock comes from `js/sample-stock.js` (made up). Racking locations are `R<row>-B<bay>-L<level>-<A|B>` (L0 = floor), 4 rows x 25 bays x 5 levels x 2 = 1,000 spaces. Hanging storage locations are `HS-R<rail>-S<slot>`. Each pallet or garment is drawn in the space its location names.
 - The camera stays on the framed view and drifts slightly with the pointer. Hovering an area lights it up in its colour with an outline; clicking it opens that section. "Orbit" unlocks free orbit, zoom and pan. "Reset" goes back to the framed shot.
