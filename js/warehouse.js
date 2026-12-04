@@ -880,7 +880,8 @@ function build() {
     const tr = new T.Mesh(trackGeo, trackMat); tr.scale.x = w; g.add(tr);
     if (L.busy > 0) {
       const f = new T.Mesh(trackGeo, new T.MeshBasicMaterial({ color: new T.Color(busyCol(L.busy)).convertSRGBToLinear(), toneMapped: false }));
-      f.scale.set(w * Math.max(0.06, L.busy), 1.2, 1.2); f.position.x = -w / 2 + f.scale.x / 2; g.add(f);
+      // fill overhangs the track ends by 8 mm so no faces are coplanar (they z-fought and flickered)
+      const fl = w * Math.max(0.06, L.busy) + 0.016; f.scale.set(fl, 1.2, 1.2); f.position.x = -w / 2 - 0.008 + fl / 2; g.add(f);
     }
     zoneGroups.vendor.add(g);
     if (hoverables[L.hi]) hoverables[L.hi].bar = { g, baseY: y };   // rides up with its bin on hover
