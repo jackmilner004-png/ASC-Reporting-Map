@@ -685,7 +685,7 @@ const vsWeek = b => VS_RANGES.week.of(b);
 // trips a week to a bin: 7-day units over today's units per drop (8 a drop when there is no drop data)
 const vsTrips = b => { const per = b.drops && b.unitsToday ? b.unitsToday / b.drops : 8; return vsWeek(b) / Math.max(1, per); };
 const vsAssign = () => { const a = []; for (const L of VBIN_LAMPS) a[L.slot] = L; return a; };
-const vsWalk = a => a.reduce((t, L, si) => t + 2 * VS_SLOTS[si].cost * vsTrips(L.b), 0);   // there and back, metres a week
+const vsWalk = a => a.reduce((t, L, si) => t + VS_SLOTS[si].cost * vsTrips(L.b), 0);   // metres a week walked into the loop before each drop
 function vsOptimal() {
   const slots = VS_SLOTS.map((s, si) => si).sort((p, q) => VS_SLOTS[p].cost - VS_SLOTS[q].cost || p - q);
   const bins = [...VBIN_LAMPS].sort((p, q) => vsTrips(q.b) - vsTrips(p.b) || (q.b.vendor ? 1 : 0) - (p.b.vendor ? 1 : 0) || p.slot - q.slot);
@@ -749,8 +749,8 @@ function vsShuffleHTML() {
   const gain = pct(wBest) >= 1;
   const trips = Math.max(1, cur.reduce((t, L) => t + vsTrips(L.b), 0)), per = w => (w / trips).toFixed(1) + " m";
   const walk = vsPreview
-    ? `<div class="vs-walk"><b>${per(wNow)} → ${per(wCur)}</b><span>average walk per drop · <em>${pct(wCur) > 0 ? "−" + pct(wCur) : 0}%</em> · ${moved} bins move</span><span>${vsKm(wNow)} → ${vsKm(wCur)} a week, there and back</span></div>`
-    : `<div class="vs-walk"><b>${per(wNow)}</b><span>average walk per drop${gain ? ` · shuffle saves about <em>${pct(wBest)}%</em>` : " · already in the best order"}</span><span>${vsKm(wNow)} a week, there and back</span></div>`;
+    ? `<div class="vs-walk"><b>${per(wNow)} → ${per(wCur)}</b><span>average walk to the drop · <em>${pct(wCur) > 0 ? "−" + pct(wCur) : 0}%</em> · ${moved} bins move</span><span>${vsKm(wNow)} → ${vsKm(wCur)} a week along the loop</span></div>`
+    : `<div class="vs-walk"><b>${per(wNow)}</b><span>average walk to the drop${gain ? ` · shuffle saves about <em>${pct(wBest)}%</em>` : " · already in the best order"}</span><span>${vsKm(wNow)} a week along the loop</span></div>`;
   const btns = vsPreview
     ? `<button class="btn vs-go" data-vs="apply">Apply layout</button><button class="btn vs-alt" data-vs="revert">Revert</button>`
     : `<button class="btn vs-go" data-vs="preview"${gain ? "" : " disabled"}>Preview shuffle</button>`;
@@ -762,7 +762,7 @@ function vsShuffleHTML() {
   }).join("");
   const custom = cur.some((L, si) => L.b.homeLoc !== VS_SLOTS[si].loc);
   return `<div class="vs-shuf"><h3>Smart shuffle</h3>
-    <p class="vs-note">Puts the vendors with the most units over the last 7 days in the slots nearest the west end of each aisle, where sorters walk in.</p>
+    <p class="vs-note">Puts the vendors with the most units over the last 7 days earliest on the one-way walk: in along the top aisle, round the end row and back out along the bottom aisle.</p>
     ${walk}<div class="vs-btns">${btns}</div></div>
     <details class="vs-slots"${vsSlotsOpen ? " open" : ""}><summary>Slot layout <span>${VS_SLOTS.length} slots</span></summary>
     <p class="vs-note">Pick the vendor in each slot when bins are moved on the floor. Picking a vendor that is already placed swaps the two bins. Units are the last 7 days.</p>
@@ -808,19 +808,24 @@ function buildVendor() {
   const labelMat = std("#ffffff", { map: vsLabelTex, roughness: 0.7 });
   let units = 0, drops = 0;
   /* Slots are fixed floor positions (labels stay put); bins belong to a vendor and move between them,
-     taking their history with them (Jack, 4 Dec). Sorters walk in at the west end of each aisle. */
+     taking their history with them (Jack, 4 Dec).
+     The walk is a one-way loop (Jack, 4 Dec): in at the west end of aisle 1, east along it, round the
+     east end past row D, back west along aisle 2 and out. A slot's cost is how far along that loop it sits. */
   const rowX = k => x0 + (k + 0.5) * VS_PITCH;
   const aZ = [(a1[0] + a1[1]) / 2, (a2[0] + a2[1]) / 2], ex = r.x0;
-  const slot = (loc, x, zz, dir, aisles) => {
+  const xT = xEnd - VS_BIN / 2 - VS_LABEL / 2;          // where the loop turns, in front of row D
+  const leg1 = xT - ex, turn = aZ[1] - aZ[0];
+  const slot = (loc, x, zz, dir, leg) => {
     const fx = x + dir[0] * (VS_BIN / 2 + VS_LABEL / 2), fz = zz + dir[1] * (VS_BIN / 2 + VS_LABEL / 2);
-    VS_SLOTS.push({ loc, x, z: zz, dir, ry: Math.atan2(dir[0], dir[1]), cost: Math.min(...aisles.map(a => Math.abs(fx - ex) + Math.abs(fz - aZ[a]))) });
+    const cost = leg === 0 ? fx - ex : leg === 1 ? leg1 + Math.max(0, Math.min(turn, fz - aZ[0])) : leg1 + turn + (xT - fx);
+    VS_SLOTS.push({ loc, x, z: zz, dir, ry: Math.atan2(dir[0], dir[1]), cost: Math.max(0, cost) });
   };
-  A.forEach((b, k) => slot(b.location, rowX(k), zA, [0, 1], [0]));
-  B.forEach((b, k) => slot(b.location, rowX(k), zB, [0, -1], [0]));
-  Cc.forEach((b, k) => slot(b.location, rowX(k), zC, [0, -1], [1]));
+  A.forEach((b, k) => slot(b.location, rowX(k), zA, [0, 1], 0));
+  B.forEach((b, k) => slot(b.location, rowX(k), zB, [0, -1], 0));
+  Cc.forEach((b, k) => slot(b.location, rowX(k), zC, [0, -1], 2));
   // end row D across the east end, all facing west (Jack, 4 Dec), spread evenly between rows A and C
   const dz0 = zA + VS_BIN / 2 + 0.9, dz1 = zC - VS_BIN / 2 - 0.9;
-  Dd.forEach((b, k) => slot(b.location, xEnd, Dd.length > 1 ? dz0 + (dz1 - dz0) * k / (Dd.length - 1) : (dz0 + dz1) / 2, [-1, 0], [0, 1]));
+  Dd.forEach((b, k) => slot(b.location, xEnd, Dd.length > 1 ? dz0 + (dz1 - dz0) * k / (Dd.length - 1) : (dz0 + dz1) / 2, [-1, 0], 1));
   VS.bins.forEach(b => { b.homeLoc = b.location; });
   const map = vsLoadMap();
   VS_SLOTS.forEach((s, si) => {
