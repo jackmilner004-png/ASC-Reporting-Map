@@ -662,7 +662,7 @@ function buildVendor() {
     const lab = new T.Mesh(new T.PlaneGeometry(0.62, 0.38), labelMat);
     lab.rotation.set(-PI / 2, 0, ry); lab.position.set(x + dir[0] * (VS_BIN / 2 + VS_LABEL / 2), 0.007, zz + dir[1] * (VS_BIN / 2 + VS_LABEL / 2));
     addStatic(z, lab);
-    VBIN_LAMPS.push({ x, z: zz, b, busy: vsBusy(b) / maxBusy, ry });
+    VBIN_LAMPS.push({ x, z: zz, b, busy: vsBusy(b) / maxBusy, ry, hi: hoverables.length });
     hoverables.push({ kind: "vbin", rec: b, zone: z, x, y: 0.8, z: zz, w: dir[0] ? 1.05 : 1.2, h: 1.6, d: dir[0] ? 1.2 : 1.05, parts, lift: true });
     units += b.unitsToday || 0; drops += b.drops || 0;
   };
@@ -878,6 +878,7 @@ function build() {
       f.scale.set(w * Math.max(0.06, L.busy), 1.2, 1.2); f.position.x = -w / 2 + f.scale.x / 2; g.add(f);
     }
     zoneGroups.vendor.add(g);
+    if (hoverables[L.hi]) hoverables[L.hi].bar = { g, baseY: y };   // rides up with its bin on hover
   }
   const floorTex = canvasTex(256, 256, (g, w, h) => { g.fillStyle = "#ffffff"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,0.07)"; g.fillRect(0, 0, w, 3); g.fillRect(0, 0, 3, h); });
   floorTex.wrapS = floorTex.wrapT = T.RepeatWrapping; floorTex.repeat.set(BW / 6, BD / 6);
@@ -1415,6 +1416,8 @@ function setLift(i, target) {
   const s = lifts.get(i) || { cur: 0, target: 0 }; s.target = target; lifts.set(i, s); invalidate();
 }
 function applyLift(i, y) {
+  const bar = hoverables[i].bar;
+  if (bar) bar.g.position.y = bar.baseY + y;
   const mk = hoverables[i].mark;
   if (mk) {
     const t = Math.min(1, y / LIFT_HOVER);
