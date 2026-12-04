@@ -429,6 +429,13 @@ const DATA = Object.assign({ inboundCages: [], despatchPallets: [], benchOutput:
 DATA.stock = Object.assign({ vendors: [] }, DATA.stock);
 DATA.stock.racking = Object.assign({ pallets: [] }, DATA.stock.racking);
 DATA.stock.hanging = Object.assign({ garments: [] }, DATA.stock.hanging);
+/* Aged flags (Jack, 4 Dec): inbound cages waiting over 6 h, despatch pallets over 10 h get a
+   red marker above them in 3D, an age row on their cards, and Smart insights. */
+const AGE_LIMIT = { cage: 6, pallet: 10 };
+const ageOf = t => t ? (new Date(DATA.asOf || Date.now()) - new Date(t)) / 36e5 : 0;
+const itemAge = (kind, r) => kind === "cage" ? ageOf(r.deliveredAt) : kind === "pallet" ? ageOf(r.builtAt) : 0;
+const isAged = (kind, r) => AGE_LIMIT[kind] != null && itemAge(kind, r) > AGE_LIMIT[kind];
+const AGED_MARKS = [];
 const BENCH_DATA = Object.fromEntries(DATA.benchOutput.map(b => [String(b.bench), b]));
 /* Chute RAG status: green open, amber nearly full, red closed. Unlisted chutes are open. */
 const RAG = { open: { c: "#2fd27a", label: "Open" }, full: { c: "#f2a93b", label: "Nearly full" }, closed: { c: "#f0566b", label: "Closed" } };
@@ -537,8 +544,9 @@ function buildInbound() {
     beginItem();
     loadedCage(z, x, zz, -PI / 2, 0.35 + R() * 0.65);           // gates face the doors
     hoverables.push({ kind: "cage", rec, zone: z, x, y: 0.85, z: zz, w: 0.86, h: 1.72, d: 0.76, parts: endItem(), lift: true });
+    if (isAged("cage", rec)) AGED_MARKS.push({ zone: z, x, y: 1.72, z: zz });
   });
-  return [["Bay doors", doorsIn], ["Cages in", cages.length], ["Cage spaces", cap], ["Lanes", IN.lanes]];
+  return [["Bay doors", doorsIn], ["Cages in", cages.length], ["Cage spaces", cap], ["Lanes", IN.lanes], ["Aged over " + AGE_LIMIT.cage + "h", cages.filter(c => isAged("cage", c)).length]];
 }
 
 /* ---------- Conveyor processing ---------- */
@@ -689,10 +697,11 @@ function buildDespatch() {
     beginItem();
     const h = totePallet(z, x, zz, 0, TOTES.includes(rec.toteColour) ? rec.toteColour : "black", Math.min(rec.totes || DS.totesPerPallet, 32));
     hoverables.push({ kind: "pallet", rec, zone: z, x, y: h / 2, z: zz, w: 1.26, h, d: 1.06, parts: endItem(), lift: true });
+    if (isAged("pallet", rec)) AGED_MARKS.push({ zone: z, x, y: h, z: zz });
     shown++;
   }
   const totes = DATA.despatchPallets.reduce((a, p) => a + (p.totes || 0), 0);
-  return [["Despatch lines", DS.lines], ["Bay doors", doorsOut], ["Pallets staged", shown], ["Totes staged", totes], ["Pallet spaces", DS.lines * DS.palletsPerLine], ["Totes per pallet", DS.totesPerPallet]];
+  return [["Despatch lines", DS.lines], ["Bay doors", doorsOut], ["Pallets staged", shown], ["Totes staged", totes], ["Pallet spaces", DS.lines * DS.palletsPerLine], ["Aged over " + AGE_LIMIT.pallet + "h", DATA.despatchPallets.filter(p => isAged("pallet", p)).length]];
 }
 
 /* ---------- Manual processing ---------- */
@@ -840,6 +849,17 @@ function build() {
     const halo = new T.Mesh(haloGeo, new T.MeshBasicMaterial({ color: col, transparent: true, opacity: 0.22, depthWrite: false, toneMapped: false }));
     lamp.position.set(L.x, RAG_POLE + 0.18, L.z); halo.position.copy(lamp.position);
     zoneGroups.conveyor.add(lamp, halo);
+  }
+  // Aged markers: a red pin with a soft halo floating above each aged cage or pallet
+  const pinGeo = new T.ConeGeometry(0.17, 0.36, 4), headGeo = new T.SphereGeometry(0.13, 14, 10), glowGeo = new T.SphereGeometry(0.34, 14, 10);
+  const pinCol = new T.Color("#f0566b").convertSRGBToLinear();
+  const pinMat = new T.MeshBasicMaterial({ color: pinCol, toneMapped: false }), glowMat = new T.MeshBasicMaterial({ color: pinCol, transparent: true, opacity: 0.12, depthWrite: false, toneMapped: false });
+  for (const a of AGED_MARKS) {
+    const g = new T.Group(); g.position.set(a.x, a.y + 0.7, a.z); g.scale.setScalar(1.5);
+    const cone = new T.Mesh(pinGeo, pinMat); cone.rotation.x = PI; cone.position.y = 0; g.add(cone);
+    const head = new T.Mesh(headGeo, pinMat); head.position.y = 0.24; g.add(head);
+    const glow = new T.Mesh(glowGeo, glowMat); glow.position.y = 0.2; g.add(glow);
+    zoneGroups[a.zone].add(g);
   }
   // Vendor bins: a "how busy" bar floating above each bin, length = units in the last full hour
   // against the busiest bin; colour steps from quiet slate to blue, amber for the busiest.
@@ -1472,14 +1492,19 @@ function vbinHTML(h, full) {
   return head(h, true) + `<div class="vb-fill" style="--f:${fill}%"><span></span></div>` + dl(rows)
     + `<div class="tip-s">Units dropped per hour</div>` + vbinHours(hrs, r.hourly || []);
 }
+function ageText(h) {
+  const a = itemAge(h.kind, h.rec); if (!a) return null;
+  const t = a >= 1 ? `${Math.floor(a)}h ${String(Math.round((a % 1) * 60)).padStart(2, "0")}m` : `${Math.round(a * 60)}m`;
+  return isAged(h.kind, h.rec) ? `${t} · aged (over ${AGE_LIMIT[h.kind]}h)` : t;
+}
 function compactHTML(h) {
   const r = h.rec;
   if (h.kind === "vbin") return vbinHTML(h, false);
   if (h.kind === "chute") return chuteHTML(h, false);
   if (h.kind === "stock") return head(h) + dl([[r.type === "dropship" ? "Vendor" : "Stock", owner(r)], ["Location", r.location], [r.totes ? "Totes" : "Units", r.totes ? r.totes.length : n0(stockUnits(r))]]) + `<div class="tip-hint">Click for totes and SKUs</div>`;
   if (h.kind === "garment") return head(h) + dl([["SKU", r.sku], ["Location", r.location], ["Stock", owner(r)]]) + `<div class="tip-hint">Click for details</div>`;
-  const rows = h.kind === "cage" ? [["From", r.origin], ["Delivered", fmtTime(r.deliveredAt)]]
-    : h.kind === "pallet" ? [["Route", r.route || r.destination], ["Lane", r.lane]]
+  const rows = h.kind === "cage" ? [["From", r.origin], ["Delivered", fmtTime(r.deliveredAt)], ["Waiting", ageText(h)]]
+    : h.kind === "pallet" ? [["Route", r.route || r.destination], ["Lane", r.lane], ["Waiting", ageText(h)]]
     : r.missing ? [["Output", "No data"]] : [["Today", n0(r.units) + " units"], ["Status", r.status]];
   return head(h) + dl(rows) + `<div class="tip-hint">Click for ${h.kind === "bench" ? "output" : "SKUs and details"}</div>`;
 }
@@ -1500,8 +1525,8 @@ function fullHTML(h) {
       <table class="skus">${lines.map(l => `<tr>${l.tote ? `<td class="sku">${esc(l.tote)}</td>` : ""}<td class="sku">${esc(l.sku)}</td><td>${esc(l.description || "")}</td><td class="q">×${esc(l.qty)}</td></tr>`).join("")}</table>`;
   }
   const rows = h.kind === "cage"
-    ? [["From", r.origin], ["Delivered", fmtTime(r.deliveredAt)], ["Trailer", r.trailer], ["Door", r.door != null ? "D" + r.door : null]]
-    : [["Route", r.route || r.destination], ["Lane", r.lane], ["Built", fmtTime(r.builtAt)], ["Packed at", r.packedAt], ["Totes", r.totes]];
+    ? [["From", r.origin], ["Delivered", fmtTime(r.deliveredAt)], ["Waiting", ageText(h)], ["Trailer", r.trailer], ["Door", r.door != null ? "D" + r.door : null]]
+    : [["Route", r.route || r.destination], ["Lane", r.lane], ["Built", fmtTime(r.builtAt)], ["Waiting", ageText(h)], ["Packed at", r.packedAt], ["Totes", r.totes]];
   return head(h, true) + dl(rows) + `<div class="tip-s">${skus.length} SKU${skus.length === 1 ? "" : "s"} · ${n0(units)} units</div>` + skuTable(skus);
 }
 
@@ -1648,7 +1673,7 @@ function buildInsights() {
   hoverables.forEach((h, i) => { if (h.kind === "chute") idx.set("CH" + h.rec.chute, i); else if (h.kind === "vbin") idx.set("VB" + h.rec.id, i); else if (h.rec && (h.rec.id || h.rec.bench)) idx.set(h.kind === "bench" ? "B" + h.rec.bench : h.rec.id, i); });
   const add = o => out.push({ ...o, at: o.ref != null ? idx.get(o.ref) : undefined });
   // Inbound: cages receipted but still waiting to go onto the conveyor
-  const CAGE_H = 8;
+  const CAGE_H = AGE_LIMIT.cage;
   const old = DATA.inboundCages.map(c => [c, hoursAgo(c.deliveredAt)]).filter(([, h]) => h > CAGE_H).sort((a, b) => b[1] - a[1]);
   old.slice(0, 3).forEach(([c, h]) => add({ id: "cage-" + c.id, sev: "high", area: "inbound", ref: c.id, t: c.deliveredAt,
     title: `Cage ${c.id} not processed`, msg: `Receipted ${hhmm(c.deliveredAt)} off ${esc(c.trailer || "trailer")} at door D${c.door}, still not inducted onto the conveyor after ${hm2(h)}.` }));
@@ -1687,7 +1712,7 @@ function buildInsights() {
       title: `${behind.length} pallet${behind.length > 1 ? "s" : ""} missed ${esc(col.route)} collection`, msg: `${esc(col.trailer)} collected ${col.pallets} pallets at ${hhmm(col.collectedAt)}, but ${behind.slice(0, 3).map(p => `${p.id} (lane ${p.lane})`).join(", ")}${behind.length > 3 ? " and others" : ""} built before then are still in the lanes.` });
   }
   // Despatch: aged pallets still waiting in the lanes
-  const AGED_H = 7;
+  const AGED_H = AGE_LIMIT.pallet;
   DATA.despatchPallets.filter(p => !left.has(p.id)).map(p => [p, hoursAgo(p.builtAt)]).filter(([, h]) => h > AGED_H).sort((a, b) => b[1] - a[1]).slice(0, 4)
     .forEach(([p, h]) => add({ id: "aged-" + p.id, sev: "med", area: "despatch", ref: p.id, t: p.builtAt,
       title: `Pallet ${p.id} aged ${hm2(h)}`, msg: `Built ${hhmm(p.builtAt)} for ${esc(p.route)}, still in lane ${p.lane} waiting for collection.` }));
