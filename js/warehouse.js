@@ -657,6 +657,140 @@ let vsRange = "week";
 try { const v = localStorage.getItem("asc-vs-range"); if (VS_RANGES[v]) vsRange = v; } catch (e) {}
 const vsMax = k => Math.max(1, ...VS.bins.map(VS_RANGES[k].of));
 const vsLevel = (b, k = vsRange) => { const v = VS_RANGES[k].of(b), m = vsMax(k); return v >= 0.85 * m ? "Very busy" : v >= 0.45 * m ? "Busy" : v > 0 ? "Quiet" : "Idle"; };
+/* ---------- Vendor slots and smart shuffle (Jack, 4 Dec) ----------
+   VS_SLOTS are the fixed floor locations. Each bin (one per vendor, plus spares) can sit in any slot;
+   the location -> vendor map is saved per viewer and can be edited in the panel. Smart shuffle previews
+   the busiest vendors over the last 7 days in the slots nearest the aisle entrances, then applies or reverts. */
+const VS_SLOTS = [], VS_KEY = "asc-vs-slots";
+let vsSaved = null, vsPreview = false, vsAnim = null, vsSlotsOpen = false;
+function vsLoadMap() {
+  const home = VS_SLOTS.map(s => VS.bins.find(b => b.homeLoc === s.loc));
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(VS_KEY) || "null"); } catch (e) {}
+  if (!saved || typeof saved !== "object") return home;
+  const out = new Array(VS_SLOTS.length).fill(null), used = new Set();
+  VS_SLOTS.forEach((s, si) => {
+    const v = saved[s.loc]; if (!v) return;
+    const b = VS.bins.find(x => x.vendor === v && !used.has(x));
+    if (b) { out[si] = b; used.add(b); }
+  });
+  const rest = home.filter(b => b && !used.has(b)), spares = rest.filter(b => !b.vendor), vend = rest.filter(b => b.vendor);
+  // saved spare slots take spare bins first, then any bin left over fills the gaps
+  VS_SLOTS.forEach((s, si) => { if (!out[si] && s.loc in saved && !saved[s.loc] && spares.length) out[si] = spares.shift(); });
+  const left = [...vend, ...spares];
+  VS_SLOTS.forEach((s, si) => { if (!out[si]) out[si] = left.shift(); });
+  return out;
+}
+const vsWeek = b => VS_RANGES.week.of(b);
+// trips a week to a bin: 7-day units over today's units per drop (8 a drop when there is no drop data)
+const vsTrips = b => { const per = b.drops && b.unitsToday ? b.unitsToday / b.drops : 8; return vsWeek(b) / Math.max(1, per); };
+const vsAssign = () => { const a = []; for (const L of VBIN_LAMPS) a[L.slot] = L; return a; };
+const vsWalk = a => a.reduce((t, L, si) => t + 2 * VS_SLOTS[si].cost * vsTrips(L.b), 0);   // there and back, metres a week
+function vsOptimal() {
+  const slots = VS_SLOTS.map((s, si) => si).sort((p, q) => VS_SLOTS[p].cost - VS_SLOTS[q].cost || p - q);
+  const bins = [...VBIN_LAMPS].sort((p, q) => vsTrips(q.b) - vsTrips(p.b) || (q.b.vendor ? 1 : 0) - (p.b.vendor ? 1 : 0) || p.slot - q.slot);
+  const a = []; slots.forEach((si, j) => { a[si] = bins[j]; }); return a;
+}
+function vsSave() {
+  vsSaved = vsAssign();
+  const m = {}; vsSaved.forEach((L, si) => { m[VS_SLOTS[si].loc] = L.b.vendor || null; });
+  const isHome = vsSaved.every((L, si) => L.b.homeLoc === VS_SLOTS[si].loc);
+  try { if (isHome) localStorage.removeItem(VS_KEY); else localStorage.setItem(VS_KEY, JSON.stringify(m)); } catch (e) {}
+}
+function vsWrite(L, x, y, z, ry) {
+  const F = new T.Matrix4().makeRotationY(ry).setPosition(x, y, z), h = hoverables[L.hi];
+  L.parts.forEach(({ k, i }, j) => buckets.get(k).list[i].multiplyMatrices(F, L.locals[j]));
+  if (h.bar) { h.bar.g.position.x = x; h.bar.g.position.z = z; h.bar.g.rotation.y = ry; }
+  h.arc = y;
+  applyLift(L.hi, (lifts.get(L.hi) || {}).cur || 0);
+}
+function vsSettle(L) {
+  const s = VS_SLOTS[L.slot], h = hoverables[L.hi];
+  Object.assign(L, { x: s.x, z: s.z, ry: s.ry });
+  Object.assign(h, { x: s.x, z: s.z, w: s.dir[0] ? 1.05 : 1.2, d: s.dir[0] ? 1.2 : 1.05, arc: 0 });
+  L.b.location = s.loc;
+  vsWrite(L, s.x, 0, s.z, s.ry);
+  if (hitMesh) { hitMesh.setMatrixAt(L.hi, _m4.compose(new T.Vector3(h.x, h.y, h.z), new T.Quaternion(), new T.Vector3(h.w, h.h, h.d))); hitMesh.instanceMatrix.needsUpdate = true; }
+}
+function vsMoveTo(a) {
+  if (vsAnim) { vsAnim.moves.forEach(m => vsSettle(m.L)); vsAnim = null; }
+  closeCard(); setHover(-1);
+  const moves = [];
+  a.forEach((L, si) => { if (L.slot !== si) { moves.push({ L, f: { x: L.x, z: L.z, ry: L.ry } }); L.slot = si; } });
+  if (reduceMotion || !moves.length) { moves.forEach(m => vsSettle(m.L)); vsDone(); return; }
+  moves.sort((p, q) => VS_SLOTS[p.L.slot].cost - VS_SLOTS[q.L.slot].cost).forEach((m, j) => { m.delay = j * 0.03; });
+  vsAnim = { moves, t: 0 };
+  invalidate();
+}
+function stepVsAnim(dt) {
+  const A = vsAnim; A.t += Math.min(dt, 0.1);
+  let live = false;
+  for (const m of A.moves) {
+    const p = Math.max(0, Math.min(1, (A.t - m.delay) / 1.1)), e = p < 0.5 ? 2 * p * p : 1 - (-2 * p + 2) ** 2 / 2;
+    if (p < 1) live = true;
+    const s = VS_SLOTS[m.L.slot];
+    let dr = s.ry - m.f.ry; dr = Math.atan2(Math.sin(dr), Math.cos(dr));
+    vsWrite(m.L, m.f.x + (s.x - m.f.x) * e, Math.sin(PI * p) * 1.2, m.f.z + (s.z - m.f.z) * e, m.f.ry + dr * e);
+  }
+  if (!live) { A.moves.forEach(m => vsSettle(m.L)); vsAnim = null; vsDone(); }
+  return true;
+}
+function vsDone() {
+  INDEX = buildIndex();
+  INSIGHTS = buildInsights(); renderInsights();
+  vsRefresh(); invalidate();
+}
+const vsKm = m => m >= 1000 ? (m / 1000).toFixed(1) + " km" : Math.round(m) + " m";
+function vsShuffleHTML() {
+  const cur = vsAssign(), base = vsPreview ? vsSaved : cur, best = vsOptimal();
+  const wNow = vsWalk(base), wBest = vsWalk(best), wCur = vsWalk(cur);
+  const moved = vsPreview ? cur.filter((L, si) => vsSaved[si] !== L).length : 0;
+  const pct = w => Math.round(100 * (wNow - w) / Math.max(1, wNow));
+  const gain = pct(wBest) >= 1;
+  const trips = Math.max(1, cur.reduce((t, L) => t + vsTrips(L.b), 0)), per = w => (w / trips).toFixed(1) + " m";
+  const walk = vsPreview
+    ? `<div class="vs-walk"><b>${per(wNow)} → ${per(wCur)}</b><span>average walk per drop · <em>${pct(wCur) > 0 ? "−" + pct(wCur) : 0}%</em> · ${moved} bins move</span><span>${vsKm(wNow)} → ${vsKm(wCur)} a week, there and back</span></div>`
+    : `<div class="vs-walk"><b>${per(wNow)}</b><span>average walk per drop${gain ? ` · shuffle saves about <em>${pct(wBest)}%</em>` : " · already in the best order"}</span><span>${vsKm(wNow)} a week, there and back</span></div>`;
+  const btns = vsPreview
+    ? `<button class="btn vs-go" data-vs="apply">Apply layout</button><button class="btn vs-alt" data-vs="revert">Revert</button>`
+    : `<button class="btn vs-go" data-vs="preview"${gain ? "" : " disabled"}>Preview shuffle</button>`;
+  const vendors = VS.bins.filter(b => b.vendor).map(b => b.vendor).sort((p, q) => p.localeCompare(q));
+  const opts = sel => `<option value=""${sel ? "" : " selected"}>Spare</option>` + vendors.map(v => `<option${v === sel ? " selected" : ""}>${esc(v)}</option>`).join("");
+  const rows = VS_SLOTS.map((s, si) => ({ s, si })).sort((p, q) => p.s.loc.localeCompare(q.s.loc)).map(({ s, si }) => {
+    const b = cur[si].b;
+    return `<label class="vs-slot"><span>${esc(s.loc)}</span><select data-slot="${si}" aria-label="Vendor in ${esc(s.loc)}"${vsPreview ? " disabled" : ""}>${opts(b.vendor)}</select><em>${n0(vsWeek(b))}</em></label>`;
+  }).join("");
+  const custom = cur.some((L, si) => L.b.homeLoc !== VS_SLOTS[si].loc);
+  return `<div class="vs-shuf"><h3>Smart shuffle</h3>
+    <p class="vs-note">Puts the vendors with the most units over the last 7 days in the slots nearest the west end of each aisle, where sorters walk in.</p>
+    ${walk}<div class="vs-btns">${btns}</div></div>
+    <details class="vs-slots"${vsSlotsOpen ? " open" : ""}><summary>Slot layout <span>${VS_SLOTS.length} slots</span></summary>
+    <p class="vs-note">Pick the vendor in each slot when bins are moved on the floor. Picking a vendor that is already placed swaps the two bins. Units are the last 7 days.</p>
+    <div class="vs-list">${rows}</div>
+    ${custom ? `<button class="btn vs-alt" data-vs="reset"${vsPreview ? " disabled" : ""}>Reset to the original layout</button>` : ""}</details>`;
+}
+function vsRefresh() {
+  const el = panel.querySelector("#vs-shuf"); if (!el) return;
+  const sc = el.querySelector(".vs-list") ? el.querySelector(".vs-list").scrollTop : 0;
+  el.innerHTML = vsShuffleHTML();
+  if (el.querySelector(".vs-list")) el.querySelector(".vs-list").scrollTop = sc;
+  el.querySelector(".vs-slots").addEventListener("toggle", e => { vsSlotsOpen = e.target.open; });
+  el.querySelectorAll("[data-vs]").forEach(b => b.addEventListener("click", () => {
+    const k = b.dataset.vs;
+    if (k === "preview") { vsSaved = vsAssign(); vsPreview = true; vsMoveTo(vsOptimal()); }
+    else if (k === "apply") { vsPreview = false; vsSave(); vsRefresh(); }
+    else if (k === "revert") { vsPreview = false; vsMoveTo(vsSaved); }
+    else if (k === "reset") { const a = vsAssign(); VBIN_LAMPS.forEach(L => { a[VS_SLOTS.findIndex(s => s.loc === L.b.homeLoc)] = L; }); vsMoveTo(a); vsSave(); }
+    vsRefresh();
+  }));
+  el.querySelectorAll("select[data-slot]").forEach(sel => sel.addEventListener("change", () => {
+    const si = +sel.dataset.slot, a = vsAssign(), here = a[si], v = sel.value;
+    const there = v ? VBIN_LAMPS.find(L => L.b.vendor === v) : VBIN_LAMPS.filter(L => !L.b.vendor).sort((p, q) => VS_SLOTS[q.slot].cost - VS_SLOTS[p.slot].cost)[0];
+    if (!there || there === here) return;
+    a[si] = there; a[there.slot] = here;
+    vsMoveTo(a); vsSave(); vsRefresh();
+  }));
+}
 function buildVendor() {
   /* Layout copied from Jack's photo (4 Dec): three continuous rows running east-west.
      Row A (north) faces south into aisle 1, row B (middle) faces north into the same aisle,
@@ -673,27 +807,40 @@ function buildVendor() {
   const zC = a2[1] + VS_BIN / 2 + 0.05;
   const labelMat = std("#ffffff", { map: vsLabelTex, roughness: 0.7 });
   let units = 0, drops = 0;
-  const place = (b, x, zz, dir) => {     // dir: unit vector the open front faces, [dx, dz]
+  /* Slots are fixed floor positions (labels stay put); bins belong to a vendor and move between them,
+     taking their history with them (Jack, 4 Dec). Sorters walk in at the west end of each aisle. */
+  const rowX = k => x0 + (k + 0.5) * VS_PITCH;
+  const aZ = [(a1[0] + a1[1]) / 2, (a2[0] + a2[1]) / 2], ex = r.x0;
+  const slot = (loc, x, zz, dir, aisles) => {
+    const fx = x + dir[0] * (VS_BIN / 2 + VS_LABEL / 2), fz = zz + dir[1] * (VS_BIN / 2 + VS_LABEL / 2);
+    VS_SLOTS.push({ loc, x, z: zz, dir, ry: Math.atan2(dir[0], dir[1]), cost: Math.min(...aisles.map(a => Math.abs(fx - ex) + Math.abs(fz - aZ[a]))) });
+  };
+  A.forEach((b, k) => slot(b.location, rowX(k), zA, [0, 1], [0]));
+  B.forEach((b, k) => slot(b.location, rowX(k), zB, [0, -1], [0]));
+  Cc.forEach((b, k) => slot(b.location, rowX(k), zC, [0, -1], [1]));
+  // end row D across the east end, all facing west (Jack, 4 Dec), spread evenly between rows A and C
+  const dz0 = zA + VS_BIN / 2 + 0.9, dz1 = zC - VS_BIN / 2 - 0.9;
+  Dd.forEach((b, k) => slot(b.location, xEnd, Dd.length > 1 ? dz0 + (dz1 - dz0) * k / (Dd.length - 1) : (dz0 + dz1) / 2, [-1, 0], [0, 1]));
+  VS.bins.forEach(b => { b.homeLoc = b.location; });
+  const map = vsLoadMap();
+  VS_SLOTS.forEach((s, si) => {
+    const b = map[si], { x, z: zz, dir, ry } = s;
+    b.location = s.loc;
     const fill = Math.min(1, (b.inBin || 0) / (b.capacity || 1));
-    const ry = Math.atan2(dir[0], dir[1]);
     beginItem();
     put(z, "pallet", { type: "uk" }, x, 0, zz, ry + PI / 2);
     put(z, "vendorBin", { fill: Math.round(fill * 10) / 10 }, x, 0.15, zz, ry);
     const parts = endItem();
+    const inv = new T.Matrix4().makeRotationY(ry).setPosition(x, 0, zz).invert();
     const lab = new T.Mesh(new T.PlaneGeometry(0.62, 0.38), labelMat);
     lab.rotation.set(-PI / 2, 0, ry); lab.position.set(x + dir[0] * (VS_BIN / 2 + VS_LABEL / 2), 0.007, zz + dir[1] * (VS_BIN / 2 + VS_LABEL / 2));
     addStatic(z, lab);
-    VBIN_LAMPS.push({ x, z: zz, b, ry, hi: hoverables.length });
+    const hi = hoverables.length;
+    VBIN_LAMPS.push({ x, z: zz, b, ry, hi, slot: si, parts, locals: parts.map(({ k, i }) => inv.clone().multiply(buckets.get(k).list[i])) });
     hoverables.push({ kind: "vbin", rec: b, zone: z, x, y: 0.8, z: zz, w: dir[0] ? 1.05 : 1.2, h: 1.6, d: dir[0] ? 1.2 : 1.05, parts, lift: true });
     units += b.unitsToday || 0; drops += b.drops || 0;
-  };
-  const rowX = k => x0 + (k + 0.5) * VS_PITCH;
-  A.forEach((b, k) => place(b, rowX(k), zA, [0, 1]));
-  B.forEach((b, k) => place(b, rowX(k), zB, [0, -1]));
-  Cc.forEach((b, k) => place(b, rowX(k), zC, [0, -1]));
-  // end row D across the east end, all facing west (Jack, 4 Dec), spread evenly between rows A and C
-  const dz0 = zA + VS_BIN / 2 + 0.9, dz1 = zC - VS_BIN / 2 - 0.9;
-  Dd.forEach((b, k) => place(b, xEnd, Dd.length > 1 ? dz0 + (dz1 - dz0) * k / (Dd.length - 1) : (dz0 + dz1) / 2, [-1, 0]));
+  });
+  vsSaved = vsAssign();
   const vendors = VS.bins.filter(b => b.vendor).length;
   return [["Vendor bins", VS.bins.length], ["Vendors", vendors], ["Units today", units], ["Drops today", drops]];
 }
@@ -1168,13 +1315,14 @@ function renderPanel() {
     const z = Z[current];
     panel.innerHTML = `<button class="btn back" id="back-all">← Back to view all</button>
       <div><div class="kicker"><span class="swatch" style="background:${z.color};color:${z.color}"></span>Section</div><h2>${z.name}</h2><p class="blurb">${ZONE_TEXT[current]}</p></div>
-      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>${current === "vendor" ? vsRangeHTML() : ""}`;
+      <div><h3>In this section</h3><div class="stats">${z.stats.map(([l, v]) => `<div class="stat"><b${typeof v === "number" ? ` data-count="${v}"` : ""}>${v}</b><span>${l}</span></div>`).join("")}</div></div>${current === "vendor" ? vsRangeHTML() + `<div id="vs-shuf"></div>` : ""}`;
     panel.querySelector("#back-all").addEventListener("click", () => setFocus("all"));
     panel.querySelectorAll(".vs-range .chip").forEach(c => c.addEventListener("click", () => {
       setVsRange(c.dataset.r);
       panel.querySelectorAll(".vs-range .chip").forEach(x => x.setAttribute("aria-pressed", x === c));
       if (selected >= 0 && hoverables[selected].kind === "vbin") card.innerHTML = fullHTML(hoverables[selected]);
     }));
+    vsRefresh();
   }
   renderChutes();
   [...panel.children].forEach((c, i) => c.style.setProperty("--i", i));
@@ -1449,7 +1597,7 @@ function setLift(i, target) {
 }
 function applyLift(i, y) {
   const bar = hoverables[i].bar;
-  if (bar) bar.g.position.y = bar.baseY + y;
+  if (bar) bar.g.position.y = bar.baseY + y + (hoverables[i].arc || 0);
   const mk = hoverables[i].mark;
   if (mk) {
     const t = Math.min(1, y / LIFT_HOVER);
@@ -2009,6 +2157,7 @@ requestAnimationFrame(() => {
       if (i < 0) renderer.domElement.style.cursor = zid && zid !== current ? "pointer" : "";
     }
     if (lifts.size && stepLifts(dt)) dirty = true;
+    if (vsAnim && stepVsAnim(dt)) dirty = true;
     if (animate) { ticks.forEach(f => f(dt)); dirty = true; }
     if (!dirty) return;
     dirty = false;
