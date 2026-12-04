@@ -538,3 +538,6 @@ ul.bars .bt span { display: block; height: 100%; background: var(--bar); border-
 .vs-slot em { font: 500 10.5px var(--f-mono); font-style: normal; color: var(--muted); text-align: right; }
 .vs-slot select { min-width: 0; font: inherit; color: var(--ink); background: var(--chip); border: 1px solid var(--glass-line); border-radius: 8px; padding: 4px 6px; }
 .vs-slot select:disabled { opacity: .55; }
+.vb-brands { display: flex; flex-wrap: wrap; gap: 4px; margin: 2px 0 0; }
+.vb-brands span { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: var(--chip); border: 1px solid var(--glass-line); color: var(--ink); }
+.vb-brands em { font: 500 10px var(--f-mono); font-style: normal; color: var(--muted); }

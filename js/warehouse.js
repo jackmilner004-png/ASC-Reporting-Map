@@ -477,6 +477,10 @@ const rackDepth = 1.1, rackB2B = 0.1, rackAisle = 3.2, rackWallAisle = 2.0;   //
 const rackPairs = Math.ceil(ST.rackRows / 2), bayW = 2.75;
 const margin = 1.5, gapX = 4, gapZ = 3;
 const VS = (window.ASC_DATA && window.ASC_DATA.vendorSort) || { bins: [], hours: [] };
+/* Vendor list (real, from Jack): brand -> supplier, status, category, annual returns. */
+const VMETA = new Map(((window.ASC_DATA && window.ASC_DATA.vendors) || []).map(v => [v.brand, v]));
+const vCat = v => v ? (v.master === v.category ? v.category : `${v.master} · ${v.category}`) : null;
+const vBrands = b => b.brands ? b.brands.length : b.vendor ? 1 : 0;
 const VS_BIN = 1.0, VS_LABEL = 0.7, VS_AISLE = 2.8, VS_EDGE = 0.9, VS_PITCH = 1.4, VS_WALK = 2.0;   // three long rows of bins and an end row
 
 const bay0 = Math.max(1, Math.min(ST.bays, ST.firstShownBay || 1)), shownBays = ST.bays - bay0 + 1;   // bays drawn in 3D
@@ -846,8 +850,8 @@ function buildVendor() {
     units += b.unitsToday || 0; drops += b.drops || 0;
   });
   vsSaved = vsAssign();
-  const vendors = VS.bins.filter(b => b.vendor).length;
-  return [["Vendor bins", VS.bins.length], ["Vendors", vendors], ["Units today", units], ["Drops today", drops]];
+  const brands = VS.bins.reduce((t, b) => t + vBrands(b), 0);
+  return [["Vendor bins", VS.bins.length], ["Brands", brands], ["Units today", units], ["Drops today", drops]];
 }
 function buildDespatch() {
   const r = AREAS.despatch, z = "despatch";
@@ -1681,17 +1685,25 @@ function vbinHours(labels, vals) {
   const max = Math.max(1, ...vals), top = vals.indexOf(Math.max(...vals));
   return `<div class="vb-hrs" role="img" aria-label="Units dropped per hour: ${labels.map((l, j) => `${l}:00 ${vals[j]}`).join(", ")}">${vals.map((v, j) => `<span class="${j === top ? "top" : ""}" title="${labels[j]}:00 · ${v} units"><em>${v}</em><i style="height:${Math.max(3, 100 * v / max).toFixed(1)}%"></i><b>${labels[j]}</b></span>`).join("")}</div>`;
 }
+const VS_TOTAL = Math.max(1, [...VMETA.values()].reduce((t, v) => t + (v.annualUnits || 0), 0));
 function vbinHTML(h, full) {
   const r = h.rec, fill = Math.round(100 * (r.inBin || 0) / (r.capacity || 1)), R = VS_RANGES[vsRange];
-  const rows = [["Vendor", r.vendor || "Spare bin"], ["In the bin", `${n0(r.inBin)} units · ${fill}% full`], ["Dropped today", `${n0(r.unitsToday)} units · ${n0(r.drops)} drops`],
+  const m = VMETA.get(r.vendor);
+  const who = r.brands ? [["Brands", `${r.brands.length} smaller brands share this bin`]]
+    : [["Category", vCat(m)], ["Status", m ? m.status : null]];
+  const rows = [["Vendor", r.vendor || "Spare bin"], ...who, ["In the bin", `${n0(r.inBin)} units · ${fill}% full`], ["Dropped today", `${n0(r.unitsToday)} units · ${n0(r.drops)} drops`],
     [R.label, `${n0(R.of(r))} units · ${vsLevel(r)}`]];
   if (full && vsRange !== "hour") rows.push(["Last hour", `${n0(vsBusy(r))} units`]);
-  if (!full) return head(h) + dl(rows) + `<div class="tip-hint">Click for hourly volume</div>`;
+  if (!full) return head(h) + dl(rows.filter(([k]) => k !== "Status" || (m && m.status !== "Live"))) + `<div class="tip-hint">Click for hourly volume</div>`;
+  if (m) rows.splice(1, 0, ["Supplier", m.supplier]);
+  const annual = m ? m.annualUnits : r.brands ? r.brands.reduce((t, n) => t + ((VMETA.get(n) || {}).annualUnits || 0), 0) : 0;
+  if (r.vendor) rows.push(["Returns a year", annual ? `${n0(annual)} units · ${(100 * annual / VS_TOTAL).toFixed(1)}% of mix` : "None yet"]);
   rows.push(["Last drop", r.lastDropAt ? hhmm(r.lastDropAt) : null], ["Last emptied", r.emptiedAt ? hhmm(r.emptiedAt) : null], ["Bin ID", r.id]);
   const hrs = (VS.hours || []).map(t => t.slice(0, 2));
   return head(h, true) + `<div class="vb-fill" style="--f:${fill}%"><span></span></div>` + dl(rows)
     + `<div class="tip-s">Units dropped per hour, today</div>` + vbinHours(hrs, r.hourly || [])
-    + (r.daily ? `<div class="tip-s">Units dropped per day, last 7 days</div>` + vbinHours((VS.days || []).map(d => new Date(d).toLocaleDateString("en-GB", { weekday: "short" }).slice(0, 2)), r.daily) : "");
+    + (r.daily ? `<div class="tip-s">Units dropped per day, last 7 days</div>` + vbinHours((VS.days || []).map(d => new Date(d).toLocaleDateString("en-GB", { weekday: "short" }).slice(0, 2)), r.daily) : "")
+    + (r.brands ? `<div class="tip-s">Brands in this bin</div><p class="vb-brands">${r.brands.map(n => { const v = VMETA.get(n); return `<span title="${esc(v ? v.supplier + " · " + v.status : "")}">${esc(n)}${v ? ` <em>${n0(v.annualUnits)}</em>` : ""}</span>`; }).join("")}</p>` : "");
 }
 function ageText(h) {
   const a = itemAge(h.kind, h.rec); if (!a) return null;
@@ -1718,10 +1730,11 @@ function fullHTML(h) {
     return head(h, true) + dl([["Chute", r.chute], ["Operator", r.operator], ["Status", r.status], ["Units today", n0(r.units)], ["Units per hour", r.unitsPerHour], ["Last item", r.lastItemAt ? fmtTime(r.lastItemAt) : null]])
       + `<div class="tip-s">By grade</div>${gradeBlock(r.grades || {})}<div class="tip-s">By despatch route</div>${routeBlock(r.routes)}`;
   }
-  if (h.kind === "garment") return head(h, true) + dl([["SKU", r.sku], ["Item", r.description], ["Stock", owner(r)], ["Category", r.category], ["Location", r.location], ["Delivered", fmtTime(r.deliveredAt)], ["Scanned in", fmtTime(r.scannedAt)]]);
+  if (h.kind === "garment") return head(h, true) + dl([["SKU", r.sku], ["Item", r.description], ["Stock", owner(r)], ["Vendor status", r.type === "dropship" && VMETA.get(r.vendor) ? VMETA.get(r.vendor).status : null], ["Category", r.category], ["Location", r.location], ["Delivered", fmtTime(r.deliveredAt)], ["Scanned in", fmtTime(r.scannedAt)]]);
   if (h.kind === "stock") {
     const lines = r.totes ? r.totes.flatMap(t => t.lines.map(l => ({ ...l, tote: t.id }))) : (r.lines || []);
-    return head(h, true) + dl([[r.type === "dropship" ? "Vendor" : "Stock", owner(r)], ["Location", r.location], ["Delivered", fmtTime(r.deliveredAt)], ["Scanned in", fmtTime(r.scannedAt)], ["Totes", r.totes ? r.totes.length + " (" + (r.toteColour || "") + ")" : null]])
+    const vm = r.type === "dropship" ? VMETA.get(r.vendor) : null;
+    return head(h, true) + dl([[r.type === "dropship" ? "Vendor" : "Stock", owner(r)], ["Supplier", vm && vm.supplier], ["Vendor status", vm && vm.status], ["Location", r.location], ["Delivered", fmtTime(r.deliveredAt)], ["Scanned in", fmtTime(r.scannedAt)], ["Totes", r.totes ? r.totes.length + " (" + (r.toteColour || "") + ")" : null]])
       + `<div class="tip-s">${lines.length} SKU line${lines.length === 1 ? "" : "s"} · ${n0(stockUnits(r))} ${r.type === "consumables" ? "cases" : "units"}</div>
       <table class="skus">${lines.map(l => `<tr>${l.tote ? `<td class="sku">${esc(l.tote)}</td>` : ""}<td class="sku">${esc(l.sku)}</td><td>${esc(l.description || "")}</td><td class="q">×${esc(l.qty)}</td></tr>`).join("")}</table>`;
   }
@@ -1906,6 +1919,12 @@ function buildInsights() {
     if (b.vendor && f >= 0.85) add({ id: "vbin-full-" + b.id, sev: f >= 1 ? "high" : "med", area: "vendor", ref: "VB" + b.id, t: b.lastDropAt,
       title: `${esc(b.vendor)} bin ${f >= 1 ? "full" : Math.round(f * 100) + "% full"}`, msg: `${b.location} holds ${n0(b.inBin)} of ${n0(b.capacity)} units. Swap the bin before drops back up at vendor sort.` });
   }
+  // Vendor sort: brands that are exiting still have a bin on the floor
+  for (const b of VS.bins) {
+    const m = VMETA.get(b.vendor);
+    if (m && m.status === "Exiting") add({ id: "vbin-exit-" + b.id, sev: "info", area: "vendor", ref: "VB" + b.id, t: b.lastDropAt,
+      title: `${esc(b.vendor)} is exiting`, msg: `${esc(m.supplier)} is leaving. ${b.location} holds ${n0(b.inBin)} units; plan the last return and free the slot.` });
+  }
   // Conveyor: chutes closed or nearly full (RAG beacons)
   for (const c of Object.values(CHUTE_DATA)) {
     if (c.status === "closed") add({ id: "chute-closed-" + c.chute, sev: "med", area: "conveyor", ref: "CH" + c.chute, t: c.since,
@@ -2048,7 +2067,7 @@ function buildIndex() {
     const rc = h.rec;
     if (h.kind === "cage") add("Cage", rc.id, (rc.origin || "Inbound") + (rc.trailer ? " · " + rc.trailer : ""), () => goItem(i));
     else if (h.kind === "pallet") add("Pallet", rc.id, rc.route + " · lane " + rc.lane, () => goItem(i));
-    else if (h.kind === "vbin") add("Vendor bin", rc.location, (rc.vendor || "Spare bin") + " · " + n0(rc.unitsToday) + " units today", () => goItem(i), (rc.vendor || "") + " " + rc.id);
+    else if (h.kind === "vbin") add("Vendor bin", rc.location, (rc.vendor || "Spare bin") + " · " + n0(rc.unitsToday) + " units today", () => goItem(i), [rc.vendor || "", rc.id, (VMETA.get(rc.vendor) || {}).supplier || "", ...(rc.brands || [])].join(" "));
     else if (h.kind === "chute") add("Chute", "Chute " + rc.chute, RAG[rc.status].label + (rc.reason ? " · " + rc.reason : ""), () => goItem(i), rc.status);
     else if (h.kind === "bench") add("Bench", "Bench " + rc.bench, (rc.status || "") + (rc.operator ? " · " + rc.operator : ""), () => goItem(i), rc.operator || "");
     else if (h.kind === "stock") add("Pallet", rc.id, owner(rc) + " · " + rc.location, () => goStock("storage", rc.id), rc.location);
